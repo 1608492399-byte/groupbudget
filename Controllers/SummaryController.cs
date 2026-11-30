@@ -45,7 +45,14 @@ public class SummaryController : AppControllerBase
         vm.BatchName = batch.Name;
         vm.PlanYear = batch.PlanYear;
         vm.BaselineYear = batch.BaselineYear;
+        vm.DeviationThreshold = batch.DeviationThreshold;
         vm.Organizations = await Db.Organizations.OrderBy(x => x.Id).ToListAsync();
+        // 「查看部门」下拉：每个部门本批次的填报单，直接打开该部门的完整预算表（审核详情页）
+        vm.FormIdByOrganization = await Db.FilingForms
+            .Where(x => x.BudgetBatchId == batch.Id)
+            .GroupBy(x => x.OrganizationId)
+            .Select(g => new { OrganizationId = g.Key, FormId = g.Max(x => x.Id) })
+            .ToDictionaryAsync(x => x.OrganizationId, x => x.FormId);
 
         var subjects = await Db.Subjects
             .OrderBy(x => x.SortOrder)

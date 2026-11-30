@@ -22,7 +22,17 @@
 <div class="sheet-page" data-sheet data-threshold="@Model.DeviationThreshold.ToString(CultureInfo.InvariantCulture)">
     <header class="sheet-masthead">
         <div>
-            <h1>@Model.PlanYear 年度部门费用预算表</h1>
+            <div class="title-line">
+                <h1>@Model.PlanYear 年度部门费用预算表</h1>
+                <details class="info-tip" data-popover>
+                    <summary aria-label="说明" title="说明"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7.6" /><path d="M10 9.2v4.6" /><path d="M10 6.3v.2" /></svg></summary>
+                    <div class="info-tip-card">
+                        <b>填报口径</b>
+                        <p>增减额 = @(Model.PlanYear) 年预算数 − @(Model.BaselineYear) 年决算数；较上年决算增减幅度超过 ±@(thresholdText)% 的科目，必须填写增减原因。</p>
+                        <p>修改会自动保存；Enter 跳到下一行，Ctrl + S 立即保存。</p>
+                    </div>
+                </details>
+            </div>
             <dl class="sheet-meta">
                 <div><dt>批次</dt><dd>@Model.BatchName</dd></div>
                 <div><dt>部门</dt><dd>@Model.OrganizationName</dd></div>
@@ -33,12 +43,9 @@
         <span class="sheet-status sheet-status--@statusModifier">@Model.Status</span>
     </header>
 
-    <p class="sheet-rule">
-        <strong>填报口径</strong>
-        <span>增减额 = @(Model.PlanYear) 年预算数 − @(Model.BaselineYear) 年决算数；较上年决算增减幅度超过 ±@(thresholdText)% 的科目，必须填写增减原因。</span>
-    </p>
 
-    @if (!string.IsNullOrWhiteSpace(Model.ReturnReason))
+    @* 只在还能修改时显示打回意见；提交或通过后，旧意见已处理完，不再挂在页面上 *@
+    @if (!Model.ReadOnly && !string.IsNullOrWhiteSpace(Model.ReturnReason))
     {
         <div class="sheet-notice" role="status">
             <strong>集团打回意见</strong>
@@ -46,9 +53,11 @@
         </div>
     }
 
-    <div asp-validation-summary="All" class="sheet-errors" role="alert"></div>
+    @* 逐行的问题（缺原因、必填为 0、金额格式）直接标在那一行上；顶部只放整张单据层面的问题（如科目不适用于本部门） *@
+    <div asp-validation-summary="ModelOnly" class="sheet-errors" role="alert"></div>
 
-    <form id="formEdit" asp-action="Edit" asp-route-id="@Model.FilingFormId" method="post" autocomplete="off">
+    <form id="formEdit" asp-action="Edit" asp-route-id="@Model.FilingFormId" method="post" autocomplete="off"
+          data-autosave-url="@Url.Action("Autosave", new { id = Model.FilingFormId })">
         @if (!Model.Lines.Any())
         {
             <div class="sheet-empty">本批次没有需要您填报的科目。如需调整科目范围，请联系集团财务管理员。</div>
@@ -99,7 +108,7 @@
                             <th scope="col" class="text-start">预算科目</th>
                             <th scope="col" class="money-start">@(Model.BaselineYear) 预算数<span class="sub">只读</span></th>
                             <th scope="col">@(Model.BaselineYear) 决算数<span class="sub">只读 · 可钻取</span></th>
-                            <th scope="col">@Model.PlanYear 预算数<span class="sub">待填报</span></th>
+                            <th scope="col">@Model.PlanYear 预算数<span class="sub">@(Model.ReadOnly ? "已锁定" : "待填报")</span></th>
                             <th scope="col">增减额<span class="sub">较上年决算</span></th>
                             <th scope="col">增幅<span class="sub">较上年决算</span></th>
                             <th scope="col" class="text-start">增减原因</th>
@@ -123,16 +132,16 @@
                                 var zeroBudget = line.Budget2026 == 0m ? " num-zero" : string.Empty;
                                 var zeroActual = line.Actual2026 == 0m ? " num-zero" : string.Empty;
 
-                                <tr data-row data-cat="@group.Key" data-actual="@line.Actual2026.ToString(CultureInfo.InvariantCulture)">
+                                <tr data-row class="@(line.Budget2027 == 0m ? "is-unfilled" : null)" data-cat="@group.Key" data-actual="@line.Actual2026.ToString(CultureInfo.InvariantCulture)" data-required="@(line.IsRequired ? "true" : "false")">
                                     @if (r == 0)
                                     {
-                                        <th scope="rowgroup" rowspan="@(rows.Count + 1)" class="cat-cell">@group.Key</th>
+                                        <th scope="rowgroup" rowspan="@(rows.Count + 1)" class="cat-cell"><span class="cat-label">@group.Key</span></th>
                                     }
                                     <td class="c-no">@(r + 1)</td>
                                     <td class="subject-cell">
                                         <input type="hidden" name="Lines[@index].ReportLineId" value="@line.ReportLineId" />
                                         <input type="hidden" name="Lines[@index].SubjectId" value="@line.SubjectId" />
-                                        @line.SubjectName<span class="chip-flag">需说明</span>
+                                        @line.SubjectName<span class="chip-flag">需说明</span><span class="chip-flag chip-required">必填</span>
                                     </td>
                                     <td class="num num-ro money-start@zeroBudget">@Money(line.Budget2026)</td>
                                     <td class="num num-ro@zeroActual">
@@ -238,25 +247,31 @@
         </table>
 
         <div class="sheet-actions">
+            @* 已提交、集团还没审核：可以撤回修改（代替提交前的确认弹窗） *@
+            @if (Model.Status == FormStatus.Submitted)
+            {
+                <span class="sheet-submitted-note">已提交，等待集团审核</span>
+                <button type="submit" class="btn btn-outline-secondary" asp-action="Withdraw" asp-route-id="@Model.FilingFormId"
+                        title="集团审核前可以撤回，改好后重新提交">撤回修改</button>
+            }
             @if (!Model.ReadOnly)
             {
-                <button type="submit" class="btn btn-primary" id="btnSave">保存草稿</button>
-                <button type="submit" form="formSubmit" class="btn btn-success" id="btnSubmit">提交审核</button>
-                <span class="sheet-dirty">有未保存的修改</span>
-                <span class="sheet-missing" data-count="0"></span>
+                @* 「提交」带上当前页面的数据一起提交：后台先保存、再校验，不必先点保存 *@
+                <button type="submit" class="btn btn-success" id="btnSubmit" asp-action="Submit" asp-route-id="@Model.FilingFormId">提交审核</button>
+                @* 有脚本时修改会自动保存，这个按钮只是「马上存一下」；脚本失效时它照常提交表单保存草稿 *@
+                <button type="submit" class="btn btn-outline-secondary" id="btnSave">立即保存</button>
+                <span class="sheet-save-state" data-state="idle" role="status" aria-live="polite" hidden></span>
+                @* 待补事项计数器：点一下跳到下一处（缺原因 / 必填为 0 / 金额无法识别 / 提交时退回的问题） *@
+                <button type="button" class="sheet-issues" data-count="0" hidden></button>
             }
             <a class="btn btn-outline-secondary" asp-action="Index">返回列表</a>
-            @if (!Model.ReadOnly)
+            @* 打回意见在底部操作栏里也放一份，改到下面的科目时不用再滚回顶部看要求 *@
+            @if (!Model.ReadOnly && !string.IsNullOrWhiteSpace(Model.ReturnReason))
             {
-                <span class="sheet-hint">Ctrl + S 保存 · Enter 跳到下一行</span>
+                <span class="sheet-return-note" title="@Model.ReturnReason"><b>打回意见</b>@Model.ReturnReason</span>
             }
         </div>
     </form>
-
-    @if (!Model.ReadOnly)
-    {
-        <form id="formSubmit" asp-action="Submit" asp-route-id="@Model.FilingFormId" method="post" class="d-none"></form>
-    }
 </div>
 
 @section Scripts {
@@ -268,7 +283,10 @@
             var threshold = parseFloat(page.getAttribute('data-threshold') || '0') || 0;
             var saveBtn = document.getElementById('btnSave');
             var submitBtn = document.getElementById('btnSubmit');
-            var missingLabel = page.querySelector('.sheet-missing');
+            var missingLabel = page.querySelector('.sheet-issues');
+            var saveState = page.querySelector('.sheet-save-state');
+            var form = document.getElementById('formEdit');
+            var autosaveUrl = form ? form.getAttribute('data-autosave-url') : null;
             var dirty = false;
 
             function toNumber(raw) {
@@ -322,6 +340,8 @@
                         tr.querySelector('[data-cell="rate"]').textContent = rate === null ? '' : pct(rate);
 
                         var needs = budget === 0 ? false : (actual === 0 ? true : Math.abs(change / actual) > threshold);
+                        // 还没填（2027 为 0）的行：增减额、增幅照常显示，但淡化，不再满屏红绿
+                        tr.classList.toggle('is-unfilled', budget === 0);
 
                         var reason = tr.querySelector('.js-reason');
                         var missing = false;
@@ -332,6 +352,8 @@
                         // 标记只在「该说明且还没写」时出现，写完就消失
                         tr.classList.toggle('needs-reason', missing);
                         if (missing) missingCount++;
+                        // 必填科目还是 0：提交时会被拦下，提前在行上标「必填」
+                        tr.classList.toggle('needs-amount', tr.getAttribute('data-required') === 'true' && !invalid && budget === 0);
 
                         var cat = tr.getAttribute('data-cat') || '';
                         if (!groups[cat]) groups[cat] = { budget: 0, change: 0, actual: 0 };
@@ -371,26 +393,176 @@
                 var grandRate = page.querySelector('[data-grand="rate"]');
                 if (grandRate) grandRate.textContent = grand.actual === 0 ? '' : pct(grand.change / grand.actual);
 
-                if (missingLabel) {
-                    missingLabel.setAttribute('data-count', String(missingCount));
-                    missingLabel.textContent = missingCount + ' 项需填写增减原因';
+                refreshIssues();
+            }
+
+            // —— 待补事项：问题标在行上，底部只放一个计数器，点一下跳到下一处 ——
+            // 收集顺序与页面从上到下一致：金额无法识别 → 必填为 0 → 缺增减原因 → 提交时服务端退回的其他问题
+            function collectIssues() {
+                var list = [];
+                Array.prototype.forEach.call(page.querySelectorAll('tr[data-row]'), function (tr) {
+                    var money = tr.querySelector('.js-money');
+                    var reason = tr.querySelector('.js-reason');
+                    var serverMoney = money && money.parentNode.querySelector('.field-validation-error');
+                    var serverReason = reason && reason.parentNode.querySelector('.field-validation-error');
+                    if (money && (money.classList.contains('is-invalid-soft') || tr.classList.contains('needs-amount') || serverMoney)) {
+                        list.push({ el: money, kind: money.classList.contains('is-invalid-soft') ? 'invalid' : 'amount' });
+                    }
+                    if (reason && (tr.classList.contains('needs-reason') || serverReason)) {
+                        list.push({ el: reason, kind: 'reason' });
+                    }
+                });
+                return list;
+            }
+
+            var issueCursor = -1;
+            function refreshIssues() {
+                if (!missingLabel) return;
+                var list = collectIssues();
+                var n = list.length;
+                missingLabel.hidden = n === 0;
+                missingLabel.setAttribute('data-count', String(n));
+                if (!n) { missingLabel.classList.remove('is-urgent'); return; }
+                var kinds = { invalid: 0, amount: 0, reason: 0 };
+                list.forEach(function (x) { kinds[x.kind]++; });
+                var parts = [];
+                if (kinds.invalid) parts.push(kinds.invalid + ' 处金额无法识别');
+                if (kinds.amount) parts.push(kinds.amount + ' 个必填科目未填');
+                if (kinds.reason) parts.push(kinds.reason + ' 处需填写增减原因');
+                missingLabel.textContent = '还有 ' + n + ' 处待补 · 下一处';
+                missingLabel.title = parts.join('，') + '。提交审核前需要补齐；草稿可以先保存。';
+                missingLabel.setAttribute('aria-label', '还有 ' + n + ' 处待补：' + parts.join('，') + '。跳到下一处');
+            }
+
+            function gotoNextIssue() {
+                var list = collectIssues();
+                if (!list.length) return;
+                var current = list.map(function (x) { return x.el; }).indexOf(document.activeElement);
+                var i = current >= 0 ? (current + 1) % list.length : (issueCursor + 1) % list.length;
+                issueCursor = i;
+                var el = list[i].el;
+                el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                el.focus({ preventScroll: true });
+            }
+
+            if (missingLabel) {
+                // 按钮获得焦点前记住当前所在的输入框，方便「从这里往下找」
+                missingLabel.addEventListener('mousedown', function (e) { e.preventDefault(); });
+                missingLabel.addEventListener('click', gotoNextIssue);
+            }
+
+            // —— 自动保存 ——
+            // 停手 1.5 秒后把整张表存一次草稿（规则同「保存草稿」：不查偏差原因和必填）。
+            // 状态只在底部操作栏安静地显示；只有保存失败、可能丢数据时才醒目提示并在离开页面前提醒。
+            var AUTOSAVE_DELAY = 1500;
+            var timer = null;
+            var inFlight = null;
+            var queued = false;
+            var retryDelay = 5000;
+            var lastState = 'idle';
+            var locked = false;
+            var manualSave = false;
+
+            function pad(n) { return n < 10 ? '0' + n : String(n); }
+
+            function setState(state, text) {
+                lastState = state;
+                if (!saveState) return;
+                saveState.hidden = false;
+                saveState.setAttribute('data-state', state);
+                saveState.textContent = text;
+            }
+
+            // 把整张表整理成要提交的数据：金额去掉千分位；有无法识别的金额就不提交，返回 null
+            function collect() {
+                var fd = new FormData(form);
+                var bad = null;
+                Array.prototype.forEach.call(page.querySelectorAll('.js-money'), function (input) {
+                    var n = toNumber(input.value);
+                    input.classList.toggle('is-invalid', n === null);
+                    if (n === null) { if (!bad) bad = input; return; }
+                    fd.set(input.name, n.toFixed(2));
+                });
+                if (bad) {
+                    var label = bad.getAttribute('aria-label') || '有一处金额';
+                    setState('invalid', label.replace(/\s*\d{4}\s*年预算数$/, '') + '的金额无法识别，暂未保存');
+                    return null;
                 }
+                return fd;
+            }
+
+            function save() {
+                clearTimeout(timer);
+                timer = null;
+                if (!dirty || locked || !autosaveUrl) return Promise.resolve();
+                if (inFlight) { queued = true; return inFlight; }
+                var fd = collect();
+                if (!fd) return Promise.resolve();
+
+                dirty = false;
+                setState('saving', '正在保存…');
+                inFlight = fetch(autosaveUrl, {
+                    method: 'POST',
+                    body: fd,
+                    credentials: 'same-origin',
+                    headers: { 'Accept': 'application/json' }
+                }).then(function (res) {
+                    return res.json().catch(function () { return {}; }).then(function (body) {
+                        if (res.ok && body.ok) {
+                            retryDelay = 5000;
+                            var now = new Date();
+                            setState('saved', (manualSave ? '已保存 · ' : '已自动保存 · ') + pad(now.getHours()) + ':' + pad(now.getMinutes()));
+                            manualSave = false;
+                            return;
+                        }
+                        if (res.status === 409) {
+                            // 单据已被提交 / 批次已关闭：不再尝试，提示刷新
+                            locked = true;
+                            setState('error', (body.message || '单据已不能修改') + '，请刷新页面。');
+                            return;
+                        }
+                        if (res.status === 400) {
+                            dirty = true;
+                            setState('invalid', (body.message || '有内容无法识别') + '（暂未保存）');
+                            return;
+                        }
+                        throw new Error('HTTP ' + res.status);
+                    });
+                }).catch(function () {
+                    dirty = true;
+                    setState('error', '保存失败，' + Math.round(retryDelay / 1000) + ' 秒后自动重试');
+                    timer = setTimeout(save, retryDelay);
+                    retryDelay = Math.min(retryDelay * 2, 60000);
+                }).then(function () {
+                    inFlight = null;
+                    if (queued) { queued = false; save(); }
+                });
+                return inFlight;
             }
 
             function markDirty() {
-                if (dirty) return;
                 dirty = true;
-                page.classList.add('is-dirty');
-                if (submitBtn) {
-                    submitBtn.disabled = true;
-                    submitBtn.title = '有未保存的修改，请先保存草稿再提交';
-                }
+                if (locked) return;
+                if (lastState !== 'saving') setState('pending', '有修改，稍后自动保存');
+                clearTimeout(timer);
+                timer = setTimeout(save, AUTOSAVE_DELAY);
             }
 
+            // 离开页面时：还有没存的修改就尽量用 keepalive 发出去；只有在保存失败、确实可能丢数据时才提醒
             function guard(e) {
-                if (!dirty) return;
-                e.preventDefault();
-                e.returnValue = '';
+                if (!dirty || locked) return;
+                if (lastState === 'error' || lastState === 'invalid') {
+                    e.preventDefault();
+                    e.returnValue = '';
+                    return;
+                }
+                var fd = collect();
+                if (fd && autosaveUrl) {
+                    try {
+                        fetch(autosaveUrl, { method: 'POST', body: fd, credentials: 'same-origin', keepalive: true });
+                        dirty = false;
+                    } catch (err) { }
+                }
             }
 
             Array.prototype.forEach.call(page.querySelectorAll('.js-money, .js-reason'), function (input) {
@@ -403,6 +575,12 @@
                 });
 
                 input.addEventListener('input', function () {
+                    // 提交时服务端退回的提示，用户一改就视为在处理，交给前端实时判断
+                    var stale = input.parentNode.querySelector('.field-validation-error');
+                    if (stale) {
+                        stale.textContent = '';
+                        stale.classList.replace('field-validation-error', 'field-validation-valid');
+                    }
                     markDirty();
                     recalcAll();
                 });
@@ -435,9 +613,18 @@
                 });
             });
 
-            var form = document.getElementById('formEdit');
             if (form) {
-                form.addEventListener('submit', function () {
+                form.addEventListener('submit', function (e) {
+                    // 「立即保存」：有脚本时就地保存，不刷新页面；「提交审核」照常整页提交（后台先存再校验）
+                    var by = e.submitter;
+                    if (by && by === saveBtn && autosaveUrl && !locked) {
+                        e.preventDefault();
+                        dirty = true;
+                        manualSave = true;
+                        save();
+                        return;
+                    }
+                    clearTimeout(timer);
                     Array.prototype.forEach.call(page.querySelectorAll('.js-money'), function (input) {
                         var n = toNumber(input.value);
                         if (n !== null) input.value = n.toFixed(2);
@@ -447,13 +634,7 @@
                 });
             }
 
-            if (submitBtn) {
-                submitBtn.addEventListener('click', function (e) {
-                    if (!window.confirm('提交后数据将锁定，不能再修改。确认提交？')) {
-                        e.preventDefault();
-                    }
-                });
-            }
+            // 提交不再弹「确认提交？」：集团审核前可以随时撤回（见页面上的「撤回修改」）
 
             document.addEventListener('keydown', function (e) {
                 if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) {
@@ -470,6 +651,13 @@
                 if (n !== null) input.value = money(n);
             });
             recalcAll();
+
+            // 提交没通过、页面带着逐行问题回来时：计数器变醒目，并直接带到第一处
+            if (missingLabel && page.querySelector('tr[data-row] .field-validation-error')) {
+                missingLabel.classList.add('is-urgent');
+                missingLabel.textContent = '提交未通过 · ' + missingLabel.textContent;
+                setTimeout(gotoNextIssue, 300);
+            }
         })();
     </script>
 }

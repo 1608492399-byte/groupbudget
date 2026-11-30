@@ -171,7 +171,7 @@ public static class SeedData
                 PublishedAt = DateTime.Now,
                 PublishedBy = "系统初始化",
                 CurrentBaselineVersion = 1,
-                DeviationThreshold = 0.20m
+                DeviationThreshold = 0.30m
             };
             db.BudgetBatches.Add(batch);
             await db.SaveChangesAsync();

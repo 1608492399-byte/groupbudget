@@ -424,9 +424,31 @@ html.js-enabled body main {
   white-space: nowrap;
 }
 
-.sheet-table tr.needs-reason .chip-flag {
+.sheet-table tr.needs-reason .chip-flag:not(.chip-required),
+.sheet-table tr.needs-amount .chip-required {
   display: inline-block;
   animation: sheet-chip-in .18s ease-out both;
+}
+
+/* 必填科目还是 0：比「需说明」更轻一档，只是提醒，不是错误 */
+.chip-required {
+  border-color: var(--rule-2);
+  background: transparent;
+  color: var(--ink-3, #4f5862);
+}
+
+/* 提交时服务端退回的逐行提示：紧贴在输入框下面，一行小字 */
+.sheet-table .field-validation-error {
+  display: block;
+  margin-top: .2rem;
+  font-size: .75rem;
+  line-height: 1.35;
+  text-align: left;
+  white-space: normal;
+}
+
+.sheet-table .field-validation-valid {
+  display: none;
 }
 
 @keyframes sheet-chip-in {
@@ -588,30 +610,82 @@ html.js-enabled body main {
   box-shadow: 0 8px 20px -16px rgba(20, 24, 29, .5);
 }
 
-.sheet-dirty,
-.sheet-missing {
+/* 待补事项计数器：平时是提醒色的文字按钮，点一下跳到下一处；提交没通过时变成实底 */
+.sheet-issues {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .2rem .6rem;
+  border: 1px solid var(--warn-rule);
+  border-radius: 999px;
+  background: var(--warn-tint);
+  color: var(--warn-ink);
+  font: inherit;
+  font-size: .8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sheet-issues[hidden] {
   display: none;
+}
+
+.sheet-issues::after {
+  content: "↓";
+  font-weight: 400;
+}
+
+.sheet-issues:hover {
+  filter: brightness(.97);
+}
+
+.sheet-issues.is-urgent {
+  border-color: #c4473b;
+  background: #c4473b;
+  color: #fff;
+}
+
+/* 自动保存状态：平时是一行灰色小字，只有保存失败 / 内容无法识别时才变成醒目的提醒色 */
+.sheet-save-state {
+  display: inline-flex;
   align-items: center;
   gap: .35rem;
   font-size: .8125rem;
-  color: var(--warn-ink);
+  color: var(--ink-4);
+  white-space: nowrap;
 }
 
-.sheet-dirty::before {
+.sheet-save-state[hidden] {
+  display: none;
+}
+
+.sheet-save-state::before {
   content: "";
+  flex: none;
   width: .4rem;
   height: .4rem;
   border-radius: 50%;
   background: currentColor;
+  opacity: .7;
 }
 
-.sheet-page.is-dirty .sheet-dirty {
-  display: inline-flex;
+.sheet-save-state[data-state="saved"]::before {
+  background: #2f8a5b;
+  opacity: 1;
 }
 
-.sheet-missing[data-count]:not([data-count="0"]) {
-  display: inline-flex;
+.sheet-save-state[data-state="invalid"],
+.sheet-save-state[data-state="error"] {
+  color: var(--warn-ink);
+  font-weight: 600;
+  white-space: normal;
 }
+
+.sheet-page .sheet-input.is-invalid {
+  box-shadow: inset 0 0 0 1.5px var(--warn-ink);
+}
+
 
 .sheet-hint {
   margin-left: auto;
@@ -830,4 +904,21 @@ html.js-enabled body main {
   body:has(.quickrail) {
     padding-left: 0;
   }
+}
+
+/* 已提交待审：底部操作栏说明当前状态，并提供「撤回修改」 */
+.sheet-submitted-note {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  font-size: .8125rem;
+  color: var(--ink-3);
+}
+
+.sheet-submitted-note::before {
+  content: "";
+  width: .4rem;
+  height: .4rem;
+  border-radius: 50%;
+  background: #2f6fb0;
 }

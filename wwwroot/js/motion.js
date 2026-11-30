@@ -16,6 +16,9 @@
   // 供 <head> 里的兜底计时器判断脚本是否真的跑起来了
   window.__gbMotion = true;
 
+  // 页面刚打开时玻璃面板还在浮现（约 0.5s），计数等面板清晰后再开始，避免「滚完了才看见」
+  const SETTLE_AT = performance.now() + 480;
+
   /* ------------------------------ 数字滚动 ------------------------------ */
 
   const nf = (digits) => new Intl.NumberFormat('zh-CN', {
@@ -57,8 +60,8 @@
       return;
     }
 
-    const duration = o.duration == null ? 900 : o.duration;
-    const startAt = performance.now() + (o.delay == null ? 0 : o.delay);
+    const duration = o.duration == null ? 1100 : o.duration;
+    const startAt = Math.max(performance.now() + (o.delay == null ? 0 : o.delay), SETTLE_AT);
 
     const step = (now) => {
       const t = Math.min(1, Math.max(0, (now - startAt) / duration));

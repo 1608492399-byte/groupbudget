@@ -1,10 +1,15 @@
 ﻿@page
 @model GroupBudget.Areas.Identity.Pages.Account.LoginModel
+@using Microsoft.Extensions.Hosting
+@inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment Env
 @{
     ViewData["Title"] = "登录";
     Layout = "/Views/Shared/_AuthLayout.cshtml";
 
     var hasError = ViewData.ModelState.TryGetValue(string.Empty, out var entry) && entry.Errors.Count > 0;
+    // 「记住密码」只在本机开发调试环境（Development）提供：浏览器网页只能把密码明文存在本地存储里，
+    // 正式环境（Production）不显示这个选项、也不保存任何密码，账号下拉照常可用。
+    var allowRememberPassword = Env.IsDevelopment();
 }
 
 <div class="auth-page">
@@ -51,7 +56,12 @@
 
                 <div class="field">
                     <label asp-for="Input.Email">登录邮箱</label>
-                    <input asp-for="Input.Email" class="ctl" autocomplete="username" placeholder="name@group.local" autofocus />
+                    @* 点账号框时弹出「最近登录」账号下拉（只记录本机浏览器里登录成功过的账号） *@
+                    <div class="acct-wrap">
+                        <input asp-for="Input.Email" class="ctl" autocomplete="username" placeholder="name@group.local" autofocus
+                               role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="acctPop" />
+                        <div class="acct-pop" id="acctPop" role="listbox" aria-label="最近登录的账号" hidden></div>
+                    </div>
                     <span asp-validation-for="Input.Email" class="field-error"></span>
                 </div>
 
@@ -65,35 +75,27 @@
                 </div>
 
                 <div class="form-row">
-                    <label class="check">
-                        <input asp-for="Input.RememberMe" />
-                        <span>保持登录状态</span>
-                    </label>
+                    <span class="checks">
+                        <label class="check">
+                            <input asp-for="Input.RememberMe" />
+                            <span>保持登录状态</span>
+                        </label>
+                        @if (allowRememberPassword)
+                        {
+                            <label class="check" title="仅本机调试环境提供：密码保存在这台电脑的浏览器里，正式系统不显示此选项">
+                                <input type="checkbox" id="rememberPassword" />
+                                <span>记住密码</span>
+                            </label>
+                        }
+                    </span>
                     <a class="link-quiet" asp-page="./ForgotPassword">忘记密码？</a>
                 </div>
 
                 <button type="submit" class="btn-submit">登录</button>
             </form>
 
-            <div class="auth-divide">演示账号 · 一键填入</div>
-            <div class="demo-chips">
-                <button type="button" class="chip" data-email="admin@group.local" data-password="Admin@123">
-                    <b>系统管理员</b>
-                    <span>admin@group.local</span>
-                </button>
-                <button type="button" class="chip" data-email="reviewer@group.local" data-password="Review@123">
-                    <b>集团审核员</b>
-                    <span>reviewer@group.local</span>
-                </button>
-                <button type="button" class="chip" data-email="filler@group.local" data-password="Fill@123">
-                    <b>部门填报员</b>
-                    <span>filler@group.local</span>
-                </button>
-            </div>
-            <p class="auth-note">
-                演示环境账号，仅用于内网验收；正式上线前会移除演示账号并关闭自助注册。
-                首次使用请联系系统管理员开通账号。
-            </p>
+            @* 演示账号一键填入已移除：原来三个账号的密码以明文写在网页源代码里，任何人查看源代码都能看到。 *@
+            <p class="auth-note">首次使用请联系管理员开通账号。</p>
         </div>
     </section>
 </div>
@@ -101,23 +103,147 @@
 @section Scripts {
     <script>
         (function () {
-            var email = document.getElementById('Input_Email');
             var password = document.getElementById('passwordInput');
-            var submit = document.querySelector('.btn-submit');
             var toggle = document.getElementById('togglePassword');
-            var chips = document.querySelectorAll('.chip');
 
-            chips.forEach(function (chip) {
-                chip.addEventListener('click', function () {
-                    chips.forEach(function (c) { c.classList.remove('active'); });
-                    chip.classList.add('active');
-                    email.value = chip.dataset.email;
-                    password.value = chip.dataset.password;
-                    password.type = 'password';
-                    if (toggle) { toggle.textContent = '显示'; }
-                    submit.focus();
+            // —— 账号下拉：点账号框弹出「最近登录」的账号 ——
+            // 列表由登录成功后的页面写入本机浏览器（gb.recentAccounts）：账号名、角色、时间；
+            // 仅在本机调试环境勾选了「记住密码」时，才另存该账号的密码（pw）。
+            var email = document.getElementById('Input_Email');
+            var pop = document.getElementById('acctPop');
+            var form = document.querySelector('.auth-form');
+            var submit = document.querySelector('.btn-submit');
+            var remember = document.getElementById('rememberPassword');
+            var KEY = 'gb.recentAccounts';
+            var active = -1;
+            var items = [];
+
+            var load = function () {
+                try { return JSON.parse(localStorage.getItem(KEY) || '[]').filter(function (a) { return a && a.email; }); }
+                catch (e) { return []; }
+            };
+            var save = function (list) { try { localStorage.setItem(KEY, JSON.stringify(list)); } catch (e) { } };
+            var dateText = function (iso) {
+                var d = new Date(iso);
+                return isNaN(d) ? '' : (d.getMonth() + 1) + '-' + String(d.getDate()).padStart(2, '0') + ' 登录';
+            };
+            var close = function () {
+                pop.hidden = true;
+                email.setAttribute('aria-expanded', 'false');
+                active = -1;
+            };
+            var highlight = function (i) {
+                active = i;
+                items.forEach(function (el, k) { el.setAttribute('aria-selected', String(k === i)); });
+                if (items[i]) items[i].scrollIntoView({ block: 'nearest' });
+            };
+            var choose = function (acc) {
+                email.value = acc.email;
+                if (acc.pw && password) {
+                    password.value = acc.pw;
+                    if (remember) remember.checked = true;
+                    close();
+                    if (submit) submit.focus();
+                } else {
+                    if (password) password.value = '';
+                    if (remember) remember.checked = false;
+                    close();
+                    if (password) password.focus();
+                }
+            };
+            var open = function () {
+                var q = email.value.trim().toLowerCase();
+                var list = load().filter(function (a) { return !q || a.email.toLowerCase().indexOf(q) >= 0; });
+                pop.textContent = '';
+                items = [];
+                if (!list.length) { close(); return; }
+
+                var head = document.createElement('div');
+                head.className = 'acct-head';
+                head.textContent = '最近登录';
+                pop.appendChild(head);
+
+                list.forEach(function (acc) {
+                    var row = document.createElement('div');
+                    row.className = 'acct-item';
+                    row.setAttribute('role', 'option');
+                    row.setAttribute('aria-selected', 'false');
+
+                    var avatar = document.createElement('span');
+                    avatar.className = 'acct-avatar';
+                    avatar.textContent = acc.email.charAt(0).toUpperCase();
+
+                    var text = document.createElement('span');
+                    text.className = 'acct-text';
+                    var b = document.createElement('b');
+                    b.textContent = acc.email;
+                    var small = document.createElement('small');
+                    small.textContent = [acc.role, dateText(acc.at)].filter(Boolean).join(' · ');
+                    text.appendChild(b);
+                    text.appendChild(small);
+
+                    row.appendChild(avatar);
+                    row.appendChild(text);
+                    if (acc.pw) {
+                        var tag = document.createElement('span');
+                        tag.className = 'acct-tag';
+                        tag.textContent = '已记住密码';
+                        row.appendChild(tag);
+                    }
+
+                    var forget = document.createElement('button');
+                    forget.type = 'button';
+                    forget.className = 'acct-forget';
+                    forget.title = '忘记此账号';
+                    forget.setAttribute('aria-label', '忘记账号 ' + acc.email);
+                    forget.textContent = '×';
+                    forget.addEventListener('mousedown', function (e) { e.preventDefault(); });
+                    forget.addEventListener('click', function (e) {
+                        e.stopPropagation();
+                        save(load().filter(function (a) { return a.email !== acc.email; }));
+                        open();
+                    });
+                    row.appendChild(forget);
+
+                    row.addEventListener('mousedown', function (e) { e.preventDefault(); });
+                    row.addEventListener('click', function () { choose(acc); });
+                    pop.appendChild(row);
+                    items.push(row);
                 });
-            });
+                pop.hidden = false;
+                email.setAttribute('aria-expanded', 'true');
+            };
+
+            if (email && pop) {
+                email.addEventListener('focus', open);
+                email.addEventListener('click', open);
+                email.addEventListener('input', open);
+                email.addEventListener('blur', function () { setTimeout(close, 120); });
+                email.addEventListener('keydown', function (e) {
+                    if (pop.hidden) {
+                        if (e.key === 'ArrowDown') { open(); highlight(0); e.preventDefault(); }
+                        return;
+                    }
+                    if (e.key === 'ArrowDown') { highlight(Math.min(items.length - 1, active + 1)); e.preventDefault(); }
+                    else if (e.key === 'ArrowUp') { highlight(Math.max(0, active - 1)); e.preventDefault(); }
+                    else if (e.key === 'Enter' && active >= 0) { items[active].click(); e.preventDefault(); }
+                    else if (e.key === 'Escape') { close(); }
+                });
+            }
+
+            // 提交时把「是否记住密码」交给登录后的页面处理：只有登录成功才写入，失败不会存下错误的密码
+            if (form && remember) {
+                form.addEventListener('submit', function () {
+                    try {
+                        sessionStorage.setItem('gb.pendingLogin', JSON.stringify({
+                            email: email.value.trim(),
+                            remember: remember.checked,
+                            pw: remember.checked && password ? password.value : null
+                        }));
+                    } catch (e) { }
+                });
+            }
+
 
             if (toggle && password) {
                 toggle.addEventListener('click', function () {

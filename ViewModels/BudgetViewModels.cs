@@ -115,12 +115,19 @@ public class BaselineEditViewModel
 /// <summary>集团汇总表（按表1-部门支出预算总表版式）。</summary>
 public class BudgetSummaryViewModel
 {
+    /// <summary>本批次偏差阈值：汇总表把增幅超过阈值的格子标出来（只读展示）。</summary>
+    public decimal DeviationThreshold { get; set; }
+
     public int? BatchId { get; set; }
     public string BatchName { get; set; } = string.Empty;
     public int PlanYear { get; set; }
     public int BaselineYear { get; set; }
     public List<BatchListItem> Batches { get; set; } = new();
     public List<Organization> Organizations { get; set; } = new();
+
+    /// <summary>部门 Id → 本批次填报单 Id，供汇总表「查看部门」直接打开该部门预算表。</summary>
+    public Dictionary<int, int> FormIdByOrganization { get; set; } = new();
+
     public List<BudgetSummaryRow> Rows { get; set; } = new();
     public BudgetSummaryRow? TotalRow { get; set; }
 }
@@ -346,3 +353,6 @@ public class ExportIndexViewModel
     public int ProjectSubjectCount { get; set; }
     public int DepartmentCount { get; set; }
 }
+
+/// <summary>审核详情页的「部门切换条」：同一批次的每张单据（只读展示用）。</summary>
+public record ReviewSibling(int Id, string OrganizationName, string Status);

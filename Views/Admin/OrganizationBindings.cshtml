@@ -1,16 +1,21 @@
 @model IReadOnlyList<Microsoft.AspNetCore.Identity.IdentityUser>
 @{
     ViewData["Title"] = "账号与部门绑定";
+    ViewData["BodyClass"] = "tool-body"; // 导出、管理、导入类页面共用一套字号与版面（polish.css body.tool-body）
     var organizations = ViewBag.Organizations as List<Organization> ?? new List<Organization>();
     var bindings = ViewBag.Bindings as Dictionary<string, int?> ?? new Dictionary<string, int?>();
     var rolesByUser = ViewBag.RolesByUser as Dictionary<string, string> ?? new Dictionary<string, string>();
 }
-<h2 class="mb-3">账号与部门绑定</h2>
-<p class="text-muted">每个账号最多绑定一个部门；选择“未绑定”将移除该账号的部门绑定。</p>
-@if (TempData["Message"] is string message)
-{
-    <div class="alert alert-success">@message</div>
-}
+<div class="title-line mb-3">
+    <h2 class="mb-0">账号与部门绑定</h2>
+    <details class="info-tip" data-popover>
+        <summary aria-label="说明" title="说明"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7.6" /><path d="M10 9.2v4.6" /><path d="M10 6.3v.2" /></svg></summary>
+        <div class="info-tip-card">
+            <p>每个账号最多绑定一个部门；选择「未绑定」将移除该账号的部门绑定。</p>
+        </div>
+    </details>
+</div>
+@* 操作结果提示由页面框架（_Layout）统一显示；这里原来又显示了一次，导致同一条提示出现两遍 *@
 <div class="table-responsive">
     <table class="table table-bordered table-striped align-middle">
         <thead class="table-light">

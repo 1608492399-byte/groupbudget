@@ -75,6 +75,7 @@ public class ReviewController : AppControllerBase
                 SubjectId = line.SubjectId,
                 SubjectName = line.Subject.Name,
                 Category = line.Subject.Category,
+                ExpenseType = line.ExpenseType,
                 IsRequired = line.Subject.IsRequired,
                 Budget2026 = line.Budget2026,
                 Actual2026 = line.Actual2026,
@@ -98,7 +99,40 @@ public class ReviewController : AppControllerBase
         ViewBag.SubjectNames = await Db.Subjects
             .AsNoTracking()
             .ToDictionaryAsync(x => x.Id, x => x.Name);
+        // 部门切换条：同一批次所有部门的单据和状态，审核员不用退回列表就能切到下一份
+        ViewBag.Siblings = await BatchSiblingsAsync(form.BudgetBatchId);
         return View(vm);
+    }
+
+    /// <summary>同一批次的全部单据，顺序与审核列表一致（按部门）。</summary>
+    private async Task<List<ReviewSibling>> BatchSiblingsAsync(int batchId)
+        => await Db.FilingForms
+            .AsNoTracking()
+            .Where(x => x.BudgetBatchId == batchId)
+            .OrderBy(x => x.OrganizationId)
+            .Select(x => new ReviewSibling(x.Id, x.Organization.Name, x.Status))
+            .ToListAsync();
+
+    /// <summary>当前单据之后的下一份「已提交」单据（到末尾再从头找），没有则返回 null。</summary>
+    private async Task<ReviewSibling?> NextPendingAsync(FilingForm current)
+    {
+        var siblings = await BatchSiblingsAsync(current.BudgetBatchId);
+        var index = siblings.FindIndex(x => x.Id == current.Id);
+        return siblings.Skip(index + 1).Concat(siblings.Take(Math.Max(index, 0)))
+            .FirstOrDefault(x => x.Id != current.Id && x.Status == FormStatus.Submitted);
+    }
+
+    /// <summary>审核完一份后直接带到下一份待审；全部审完再回列表。</summary>
+    private async Task<IActionResult> ToNextPendingAsync(FilingForm current, string done)
+    {
+        var next = await NextPendingAsync(current);
+        if (next is null)
+        {
+            TempData["Message"] = done + "本批次已没有待审的单据。";
+            return RedirectToAction(nameof(Index));
+        }
+        TempData["Message"] = done + "接着审核：" + next.OrganizationName + "。";
+        return RedirectToAction(nameof(Details), new { id = next.Id });
     }
 
     [HttpPost]
@@ -108,7 +142,10 @@ public class ReviewController : AppControllerBase
         var form = await LoadFormAsync(id);
         if (form is null || form.Status != FormStatus.Submitted)
         {
-            TempData["Error"] = "只有「已提交」状态的单据可以审核通过。";
+            // 部门在审核前撤回了单据（回到草稿）：说清楚原因，而不是只报状态不对
+            TempData["Error"] = form?.Status == FormStatus.Draft
+                ? "部门已撤回这张单据正在修改，等重新提交后再审核。"
+                : "只有「已提交」状态的单据可以审核通过。";
             return RedirectToAction(nameof(Details), new { id });
         }
 
@@ -129,8 +166,7 @@ public class ReviewController : AppControllerBase
         WriteLog("审核通过", form.FormNumber);
         await Db.SaveChangesAsync();
 
-        TempData["Message"] = "已审核通过，单据永久锁定。";
-        return RedirectToAction(nameof(Index));
+        return await ToNextPendingAsync(form, "已审核通过「" + form.Organization.Name + "」，单据已锁定。");
     }
 
     [HttpPost]
@@ -140,7 +176,10 @@ public class ReviewController : AppControllerBase
         var form = await LoadFormAsync(id);
         if (form is null || form.Status != FormStatus.Submitted)
         {
-            TempData["Error"] = "只有「已提交」状态的单据可以打回。";
+            // 部门在审核前撤回了单据（回到草稿）：说清楚原因，而不是只报状态不对
+            TempData["Error"] = form?.Status == FormStatus.Draft
+                ? "部门已撤回这张单据正在修改，等重新提交后再审核。"
+                : "只有「已提交」状态的单据可以打回。";
             return RedirectToAction(nameof(Details), new { id });
         }
 
@@ -169,12 +208,12 @@ public class ReviewController : AppControllerBase
         WriteLog("打回", form.FormNumber, comments.Trim());
         await Db.SaveChangesAsync();
 
-        TempData["Message"] = "已打回，部门可修改后重新提交，历史版本已留痕。";
-        return RedirectToAction(nameof(Index));
+        return await ToNextPendingAsync(form, "已打回「" + form.Organization.Name + "」，部门修改后会重新提交。");
     }
 
     private Task<FilingForm?> LoadFormAsync(int id)
         => Db.FilingForms
             .Include(x => x.Lines)
+            .Include(x => x.Organization)
             .FirstOrDefaultAsync(x => x.Id == id)!;
 }

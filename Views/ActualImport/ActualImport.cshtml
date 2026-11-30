@@ -1,6 +1,7 @@
 @model ActualImportPageViewModel
 @{
     ViewData["Title"] = "决算导入";
+    ViewData["BodyClass"] = "tool-body"; // 导出、管理、导入类页面共用一套字号与版面（polish.css body.tool-body）
 }
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h2 class="mb-0">决算导入</h2>
@@ -43,18 +44,25 @@
                 <input id="file" name="file" type="file" accept=".xls,.xlsx" class="form-control" required />
             </div>
             <div class="col-md-3">
-                <button type="submit" class="btn btn-primary w-100" @(Model.HasSubjectMappings ? null : "disabled")>上传并预览</button>
+                @* 按钮不可用时说明原因（上方提示条里有「前往配置」的链接） *@
+                <button type="submit" class="btn btn-primary w-100" @(Model.HasSubjectMappings ? null : "disabled")
+                        title="@(Model.HasSubjectMappings ? null : "需要先配置会计科目映射，见页面上方的提示")">上传并预览</button>
             </div>
             <div class="col-12 form-text">
-                默认选择工作表名称包含「附表7」的 sheet；可在预览页切换。确认前不会写入决算明细或基准。
-                没有现成原表时，可点右上角「下载 Excel 导入模板」，按「填写说明」页填好后上传；模板里已内置部门与费用属性下拉。
+                <details class="info-tip" data-popover>
+                    <summary title="点开查看"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7.6" /><path d="M10 9.2v4.6" /><path d="M10 6.3v.2" /></svg><span>导入说明</span></summary>
+                    <div class="info-tip-card">
+                        <p>默认选择工作表名称包含「附表7」的 sheet；可在预览页切换。确认前不会写入决算明细或基准。</p>
+                        <p>没有现成原表时，可点右上角「下载 Excel 导入模板」，按「填写说明」页填好后上传；模板里已内置部门与费用属性下拉。</p>
+                    </div>
+                </details>
             </div>
         </form>
     </div>
 </div>
 
 <div class="card mb-4">
-    <div class="card-header fw-bold">执行情况明细导入（如 2026 年 1—10 月实际发生数）</div>
+    <div class="card-header fw-bold">执行情况明细导入</div>
     <div class="card-body">
         <form asp-action="PreviewExecution" method="post" enctype="multipart/form-data" class="row g-3 align-items-end">
             <div class="col-md-4">
@@ -77,10 +85,13 @@
                 <button type="submit" class="btn btn-success w-100">上传并预览</button>
             </div>
             <div class="col-12 form-text">
-                适用于「各部门实际发生数」格式，按列名自动识别（部门 / 期间 / 会计年度 / 科目全名 / 费用类别 / 预算科目2 / 借方金额），
-                不需要先配置会计科目映射。部门历史叫法（投资1部、行政部、人事部门）与科目名称差异会自动转换；
-                账上出现但预算表里没有的科目（如各部门的工资、社保）会自动补建基准行，金额记入「2026 决算数」，费用属性统一按基本支出。
-                同批次重复导入需选择覆盖。
+                <details class="info-tip" data-popover>
+                    <summary title="点开查看"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7.6" /><path d="M10 9.2v4.6" /><path d="M10 6.3v.2" /></svg><span>导入说明</span></summary>
+                    <div class="info-tip-card">
+                        <p>适用于「各部门实际发生数」格式，按列名自动识别（部门 / 期间 / 会计年度 / 科目全名 / 费用类别 / 预算科目2 / 借方金额），不需要先配置会计科目映射。</p>
+                        <p>部门历史叫法与科目名称差异会自动转换；账上出现但预算表里没有的科目（如各部门的工资、社保）会自动补建基准行，金额记入「2026 决算数」，费用属性统一按基本支出。</p>
+                    </div>
+                </details>
             </div>
         </form>
     </div>
@@ -114,7 +125,12 @@
                 <button type="submit" class="btn btn-success">批量导入映射</button>
             </div>
             <div class="col-md-5 form-text mb-0">
-                按模板填写「会计科目名称 + 预算科目编码/名称 + 费用属性」；同一会计科目重复导入按更新处理，无需逐条录入。
+                <details class="info-tip" data-popover>
+                    <summary title="点开查看"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7.6" /><path d="M10 9.2v4.6" /><path d="M10 6.3v.2" /></svg><span>填写说明</span></summary>
+                    <div class="info-tip-card">
+                        <p>按模板填写「会计科目名称 + 预算科目编码 / 名称 + 费用属性」；同一会计科目重复导入按更新处理，无需逐条录入。</p>
+                    </div>
+                </details>
             </div>
         </form>
 

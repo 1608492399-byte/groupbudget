@@ -44,7 +44,8 @@ public class HomeController : Controller
         {
             var forms = await _db.FilingForms
                 .Where(f => f.BudgetBatchId == vm.Batch.Id)
-                .Select(f => new { f.OrganizationId, f.Status })
+                .OrderBy(f => f.OrganizationId)
+                .Select(f => new { f.Id, f.OrganizationId, f.Status, f.SubmittedAt, f.ReturnReason, OrganizationName = f.Organization.Name })
                 .ToListAsync();
 
             vm.FormTotal = forms.Count;
@@ -60,6 +61,16 @@ public class HomeController : Controller
                 .Select(l => l.Budget2027)
                 .ToListAsync();
             vm.PlannedTotal = planned.Sum();
+
+            // 审核员 / 管理员首页：第一份待审、最久等了几天、还没交的部门
+            var pending = forms.Where(f => f.Status == FormStatus.Submitted).ToList();
+            vm.FirstPendingFormId = pending.FirstOrDefault()?.Id;
+            var oldest = pending.Where(f => f.SubmittedAt != null).Select(f => f.SubmittedAt!.Value).DefaultIfEmpty().Min();
+            vm.OldestPendingDays = pending.Count == 0 || oldest == default ? null : Math.Max(0, (int)(DateTime.Now - oldest).TotalDays);
+            vm.NotSubmittedDepartments = forms
+                .Where(f => f.Status == FormStatus.Draft || f.Status == FormStatus.Returned)
+                .Select(f => f.OrganizationName)
+                .ToList();
 
             if (vm.IsFiller && vm.IsAuthenticated)
             {
@@ -78,10 +89,19 @@ public class HomeController : Controller
                             .Select(o => o.Name)
                             .FirstOrDefaultAsync();
 
-                        vm.MyFormStatus = forms
-                            .Where(f => f.OrganizationId == orgId.Value)
-                            .Select(f => f.Status)
-                            .FirstOrDefault();
+                        var mine = forms.FirstOrDefault(f => f.OrganizationId == orgId.Value);
+                        vm.MyFormStatus = mine?.Status;
+                        vm.MyFormId = mine?.Id;
+                        vm.MyReturnReason = mine?.Status == FormStatus.Returned ? mine.ReturnReason : null;
+                        if (mine != null)
+                        {
+                            var myLines = await _db.ReportLines
+                                .Where(l => l.FilingFormId == mine.Id)
+                                .Select(l => new { l.Budget2027, l.Actual2026 })
+                                .ToListAsync();
+                            vm.MyPlannedTotal = myLines.Sum(l => l.Budget2027);
+                            vm.MyActualTotal = myLines.Sum(l => l.Actual2026);
+                        }
                     }
                 }
             }

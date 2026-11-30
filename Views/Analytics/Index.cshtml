@@ -84,22 +84,36 @@
             <div class="kpi" data-reveal>
                 <div class="k metric-label">@batch.BaselineYear 年预算</div>
                 <div class="v"><span class="metric-value" data-yuan="@Model.BudgetTotal.ToString(inv)">@money(Model.BudgetTotal)</span><small data-unit-label>元</small></div>
-                <div class="note">基准预算 · 不含总裁办</div>
+                <details class="info-tip kpi-tip" data-popover>
+                    <summary aria-label="说明" title="说明"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7.6" /><path d="M10 9.2v4.6" /><path d="M10 6.3v.2" /></svg></summary>
+                    <div class="info-tip-card">
+                        <p>基准预算，不含总裁办。</p>
+                    </div>
+                </details>
             </div>
             <div class="kpi" data-reveal>
                 <div class="k metric-label">@batch.BaselineYear 年决算</div>
                 <div class="v"><span class="metric-value" data-yuan="@Model.ActualTotal.ToString(inv)">@money(Model.ActualTotal)</span><small data-unit-label>元</small></div>
-                <div class="note">实际发生数 · 含总裁办</div>
+                <details class="info-tip kpi-tip" data-popover>
+                    <summary aria-label="说明" title="说明"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7.6" /><path d="M10 9.2v4.6" /><path d="M10 6.3v.2" /></svg></summary>
+                    <div class="info-tip-card">
+                        <p>实际发生数，含总裁办。</p>
+                    </div>
+                </details>
             </div>
             <div class="kpi" data-reveal>
                 <div class="k metric-label">@batch.PlanYear 年预算</div>
                 <div class="v"><span class="metric-value" data-yuan="@Model.PlanTotal.ToString(inv)">@money(Model.PlanTotal)</span><small data-unit-label>元</small></div>
-                <div class="note">部门填报合计</div>
             </div>
             <div class="kpi kpi-accent" data-reveal>
                 <div class="k metric-label">@batch.BaselineYear 年执行率</div>
                 <div class="v"><span class="metric-value metric-rate">@pct(Model.ExecRate)</span></div>
-                <div class="note">决算 ÷ 预算，未年化</div>
+                <details class="info-tip kpi-tip" data-popover>
+                    <summary aria-label="说明" title="说明"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7.6" /><path d="M10 9.2v4.6" /><path d="M10 6.3v.2" /></svg></summary>
+                    <div class="info-tip-card">
+                        <p>执行率 = 决算 ÷ 预算，未年化。</p>
+                    </div>
+                </details>
             </div>
         </section>
 
@@ -228,51 +242,75 @@
             </section>
 
             <section class="viz-card" data-reveal aria-labelledby="subject-table-title">
+                @{
+                    // 同一张表的行结构，集团合计和各部门共用
+                    void SubjectTable(string scope, string footLabel, IEnumerable<GroupBudget.ViewModels.ExecutionRow> rows,
+                        decimal budget, decimal actual, decimal? execRate, decimal plan, decimal? changeRate, bool hidden)
+                    {
+                        <table class="viz-table" data-scope="@scope" hidden="@hidden">
+                            <thead>
+                                <tr>
+                                    <th>预算科目</th>
+                                    <th>@batch.BaselineYear 预算</th>
+                                    <th>@batch.BaselineYear 决算</th>
+                                    <th>执行率</th>
+                                    <th>@batch.PlanYear 预算</th>
+                                    <th>增减比例</th>
+                                    <th class="remark-h">备注</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var s in rows)
+                                {
+                                    <tr title="费用类别：@s.Note">
+                                        <td>@s.Name</td>
+                                        <td class="num" data-yuan="@s.Budget.ToString(inv)">@money(s.Budget)</td>
+                                        <td class="num" data-yuan="@s.Actual.ToString(inv)">@money(s.Actual)</td>
+                                        <td class="@(s.ExecRate > 1m ? "up" : "")">@pct(s.ExecRate)</td>
+                                        <td class="num" data-yuan="@s.Plan.ToString(inv)">@money(s.Plan)</td>
+                                        <td class="@changeClass(s.ChangeRate)">@pctSigned(s.ChangeRate)</td>
+                                        <td class="remark">@(string.IsNullOrWhiteSpace(s.Remark) ? "—" : s.Remark)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                            <tfoot>
+                                <tr>
+                                    <td>@footLabel</td>
+                                    <td class="num" data-yuan="@budget.ToString(inv)">@money(budget)</td>
+                                    <td class="num" data-yuan="@actual.ToString(inv)">@money(actual)</td>
+                                    <td>@pct(execRate)</td>
+                                    <td class="num" data-yuan="@plan.ToString(inv)">@money(plan)</td>
+                                    <td class="@changeClass(changeRate)">@pctSigned(changeRate)</td>
+                                    <td class="remark"></td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    }
+                }
                 <div class="viz-card-head">
                     <div>
                         <h2 id="subject-table-title">预算科目对照</h2>
-                        <div class="hint">按 @batch.BaselineYear 年决算由高到低排序，共 @Model.Subjects.Count 个科目；备注取自《部门支出预算执行总表》说明列</div>
+                        <div class="hint" data-scope-hint="all">按 @batch.BaselineYear 年决算由高到低排序，共 @Model.Subjects.Count 个科目；备注取自《部门支出预算执行总表》说明列</div>
+                        <div class="hint" data-scope-hint="dept" hidden>部门口径：预算、决算取基准表（人员费用已归口人事部），与下方「部门预算执行率」一致；按决算由高到低排序</div>
                     </div>
+                    @* 右上角切换：集团合计 / 各部门，切换时不刷新页面 *@
+                    <label class="viz-scope">
+                        <span>查看</span>
+                        <select class="form-select form-select-sm" id="subjectScope" aria-label="预算科目对照的查看范围">
+                            <option value="all">集团合计</option>
+                            @foreach (var d in Model.SubjectsByDepartment)
+                            {
+                                <option value="dept-@d.Id">@d.Name</option>
+                            }
+                        </select>
+                    </label>
                 </div>
                 <div class="viz-table-wrap viz-table-scroll">
-                    <table class="viz-table">
-                        <thead>
-                            <tr>
-                                <th>预算科目</th>
-                                <th>@batch.BaselineYear 预算</th>
-                                <th>@batch.BaselineYear 决算</th>
-                                <th>执行率</th>
-                                <th>@batch.PlanYear 预算</th>
-                                <th>增减比例</th>
-                                <th class="remark-h">备注</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var s in Model.Subjects)
-                            {
-                                <tr title="费用类别：@s.Note">
-                                    <td>@s.Name</td>
-                                    <td class="num" data-yuan="@s.Budget.ToString(inv)">@money(s.Budget)</td>
-                                    <td class="num" data-yuan="@s.Actual.ToString(inv)">@money(s.Actual)</td>
-                                    <td class="@(s.ExecRate > 1m ? "up" : "")">@pct(s.ExecRate)</td>
-                                    <td class="num" data-yuan="@s.Plan.ToString(inv)">@money(s.Plan)</td>
-                                    <td class="@changeClass(s.ChangeRate)">@pctSigned(s.ChangeRate)</td>
-                                    <td class="remark">@(string.IsNullOrWhiteSpace(s.Remark) ? "—" : s.Remark)</td>
-                                </tr>
-                            }
-                        </tbody>
-                        <tfoot>
-                            <tr>
-                                <td>合计</td>
-                                <td class="num" data-yuan="@Model.BudgetTotal.ToString(inv)">@money(Model.BudgetTotal)</td>
-                                <td class="num" data-yuan="@Model.ActualTotal.ToString(inv)">@money(Model.ActualTotal)</td>
-                                <td>@pct(Model.ExecRate)</td>
-                                <td class="num" data-yuan="@Model.PlanTotal.ToString(inv)">@money(Model.PlanTotal)</td>
-                                <td class="@changeClass(Model.PlanChangeRate)">@pctSigned(Model.PlanChangeRate)</td>
-                                <td class="remark"></td>
-                            </tr>
-                        </tfoot>
-                    </table>
+                    @{ SubjectTable("all", "合计", Model.Subjects, Model.BudgetTotal, Model.ActualTotal, Model.ExecRate, Model.PlanTotal, Model.PlanChangeRate, false); }
+                    @foreach (var d in Model.SubjectsByDepartment)
+                    {
+                        SubjectTable("dept-" + d.Id, d.Name + " 合计", d.Rows, d.Budget, d.Actual, d.ExecRate, d.Plan, d.PlanChangeRate, true);
+                    }
                     <div class="scroll-hint">表格较宽，可左右滑动查看完整列</div>
                 </div>
             </section>
@@ -332,6 +370,26 @@
 @section Scripts {
     <script>
         (() => {
+            // —— 预算科目对照：集团合计 / 各部门切换（各部门的表已在页面里，只切换显示） ——
+            const scope = document.getElementById('subjectScope');
+            if (scope) {
+                scope.addEventListener('change', () => {
+                    const value = scope.value;
+                    document.querySelectorAll('table[data-scope]').forEach((t) => { t.hidden = t.dataset.scope !== value; });
+                    document.querySelectorAll('[data-scope-hint]').forEach((h) => {
+                        h.hidden = h.dataset.scopeHint !== (value === 'all' ? 'all' : 'dept');
+                    });
+                    try { localStorage.setItem('gb.analytics.scope', value); } catch { /* 隐私模式下忽略 */ }
+                });
+                // 记住上次看的范围：下次打开直接回到那个部门
+                let savedScope = null;
+                try { savedScope = localStorage.getItem('gb.analytics.scope'); } catch { /* 忽略 */ }
+                if (savedScope && savedScope !== scope.value && Array.from(scope.options).some((o) => o.value === savedScope)) {
+                    scope.value = savedScope;
+                    scope.dispatchEvent(new Event('change'));
+                }
+            }
+
             // —— 元 / 万元 切换：所有带 data-yuan 的元素统一换算，不重新请求 ——
             const fmt = new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             const buttons = Array.from(document.querySelectorAll('.unit-btn'));

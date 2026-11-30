@@ -1,23 +1,37 @@
 ﻿@using Microsoft.AspNetCore.Identity
 @inject SignInManager<IdentityUser> SignInManager
 @inject UserManager<IdentityUser> UserManager
-
-<ul class="navbar-nav align-items-sm-center">
+@*
+    侧栏底部的账号区：头像（账号首字母）+ 账号 + 角色，右侧退出按钮。
+    链接、退出表单、returnUrl 与原来完全一致，只是换了排版。
+*@
 @if (SignInManager.IsSignedIn(User))
 {
-    <li class="nav-item">
-        <a class="nav-link text-dark" asp-area="Identity" asp-page="/Account/Manage/Index" title="账号设置">@User.Identity?.Name</a>
-    </li>
-    <li class="nav-item">
-        <form class="d-inline" asp-area="Identity" asp-page="/Account/Logout" asp-route-returnUrl="@Url.Action("Index", "Home", new { area = "" })">
-            <button type="submit" class="nav-link btn btn-link text-dark">退出</button>
+    var accountName = User.Identity?.Name ?? "";
+    // 侧栏较窄：只显示 @ 前面的账号名，完整邮箱放在悬停提示里
+    var shortName = accountName.Contains('@') ? accountName.Substring(0, accountName.IndexOf('@')) : accountName;
+    var roleName = User.IsInRole(AppRoles.Admin) ? AppRoles.Admin
+        : User.IsInRole(AppRoles.Reviewer) ? AppRoles.Reviewer
+        : User.IsInRole(AppRoles.Filler) ? AppRoles.Filler : "已登录";
+    <div class="sb-account">
+        <a class="sb-account-link" asp-area="Identity" asp-page="/Account/Manage/Index" title="账号设置">
+            <span class="sb-avatar" aria-hidden="true">@(accountName.Length > 0 ? accountName.Substring(0, 1).ToUpperInvariant() : "?")</span>
+            <span class="sb-account-text">
+                <b title="@User.Identity?.Name" data-account="@User.Identity?.Name">@shortName</b>
+                <small>@roleName</small>
+            </span>
+        </a>
+        <form class="sb-logout-form" asp-area="Identity" asp-page="/Account/Logout" asp-route-returnUrl="@Url.Action("Index", "Home", new { area = "" })">
+            <button type="submit" class="sb-logout" title="退出" aria-label="退出">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 4H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" /><path d="m12 6.5 3.5 3.5-3.5 3.5" /><path d="M15.5 10H8" /></svg>
+            </button>
         </form>
-    </li>
+    </div>
 }
 else
 {
-    <li class="nav-item">
-        <a class="nav-link text-dark" asp-area="Identity" asp-page="/Account/Login">登录</a>
-    </li>
+    <a class="sb-item" asp-area="Identity" asp-page="/Account/Login" title="登录">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 4h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-3" /><path d="m8 6.5 3.5 3.5L8 13.5" /><path d="M11.5 10H4" /></svg>
+        <span>登录</span>
+    </a>
 }
-</ul>

@@ -1,52 +1,114 @@
 /* ==========================================================================
    动效层（表现层，零业务耦合）
-   只负责「进场 / 计数 / 进度展开 / 悬停 / 按压」五类微动效。
+   风格：visionOS 式「玻璃面板先浮现，内容由模糊变清晰」，数字滚动、柱条生长。
    1. 全站受 prefers-reduced-motion 保护，系统开启「减少动态效果」时一切静止。
    2. 隐藏初始态挂在 html.motion-ready 上，由 motion.js 负责加类与超时兜底：
-      脚本没加载成功，内容不会被永久藏起来。
-   3. 不改任何版面尺寸，只在 transform / opacity / background 上做手脚。
+      脚本没加载成功，内容不会被永久藏起来。纯 CSS 的入场动画结束态就是可见态。
+   3. 不改任何版面尺寸，只在 transform / opacity / filter / background 上做手脚；
+      结束帧一律回到 none，不留下常驻的 filter / transform（避免影响吸顶表头和固定定位）。
    ========================================================================== */
 
 :root {
   --ease-soft: cubic-bezier(.16, 1, .3, 1);
   --ease-quick: cubic-bezier(.2, .8, .2, 1);
+  --ease-glass: cubic-bezier(.22, 1, .36, 1);
 }
 
 /* ---------------------------- 页面进场 ---------------------------- */
+/* 只有内容区由轻微模糊变清晰；侧栏是常驻框架，换页时保持不动（和 macOS 应用一致）。
+   选择器比 site.css 的 app-route-enter 更具体，以此为准 */
 
 @media (prefers-reduced-motion: no-preference) {
-  body > .container-fluid > main {
-    animation: gb-page-enter .34s var(--ease-soft) both;
+  html.js-enabled body main.app-content,
+  body main.app-content {
+    animation: gb-page-enter .5s var(--ease-glass) backwards;
   }
 }
 
 @keyframes gb-page-enter {
-  from { opacity: 0; transform: translateY(6px); }
+  from { opacity: 0; transform: translateY(6px); filter: blur(4px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+
+@keyframes gb-bar-drop {
+  from { opacity: 0; transform: translateY(-14px) scale(.99); }
   to { opacity: 1; transform: none; }
 }
 
-/* ---------------------------- 逐项入场 ---------------------------- */
+/* ---------------------------- 玻璃面板依次浮现 ---------------------------- */
+/* 没有 data-reveal 标记的页面（汇总表、决算明细、填报页等）用纯 CSS 依次浮现 */
 
 @media (prefers-reduced-motion: no-preference) {
-  html.motion-ready [data-reveal] {
+  main > :not(.home-page):not(.viz-page):not(.sheet-page),
+  .sheet-page > *,
+  main .row > [class*="col"] > .card {
+    animation: gb-glass-rise .66s var(--ease-glass) backwards;
+  }
+
+  main > :nth-child(1), .sheet-page > :nth-child(1) { animation-delay: .06s; }
+  main > :nth-child(2), .sheet-page > :nth-child(2) { animation-delay: .12s; }
+  main > :nth-child(3), .sheet-page > :nth-child(3) { animation-delay: .18s; }
+  main > :nth-child(4), .sheet-page > :nth-child(4) { animation-delay: .24s; }
+  main > :nth-child(5), .sheet-page > :nth-child(5) { animation-delay: .3s; }
+  main > :nth-child(n + 6), .sheet-page > :nth-child(n + 6) { animation-delay: .36s; }
+
+  main .row > :nth-child(1) > .card { animation-delay: .18s; }
+  main .row > :nth-child(2) > .card { animation-delay: .24s; }
+  main .row > :nth-child(3) > .card { animation-delay: .3s; }
+  main .row > :nth-child(4) > .card { animation-delay: .36s; }
+}
+
+@keyframes gb-glass-rise {
+  from { opacity: 0; transform: translateY(14px) scale(.985); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---------------------------- 逐项入场（data-reveal） ---------------------------- */
+/* 面板先以模糊、略小的状态浮现，再变清晰归位 */
+
+@media (prefers-reduced-motion: no-preference) {
+  html.motion-ready [data-reveal]:not(.is-in) {
     opacity: 0;
-    transform: translateY(10px);
-    will-change: opacity, transform;
+    transform: translateY(16px) scale(.98);
+    filter: blur(10px);
   }
 
-  html.motion-ready [data-reveal="flat"] {
+  html.motion-ready [data-reveal="flat"]:not(.is-in) {
     transform: none;
   }
 
+  /* 用只作用于开始前的动画（backwards），结束后交还给元素自身样式，不影响悬停抬升 */
   html.motion-ready [data-reveal].is-in {
-    opacity: 1;
-    transform: none;
-    transition:
-      opacity .46s var(--ease-soft),
-      transform .52s var(--ease-soft);
-    transition-delay: calc(var(--reveal-i, 0) * 55ms);
-    will-change: auto;
+    animation: gb-reveal .72s var(--ease-glass) backwards;
+    animation-delay: calc(var(--reveal-i, 0) * 70ms);
   }
+
+  html.motion-ready [data-reveal="flat"].is-in {
+    animation-name: gb-reveal-flat;
+  }
+
+  /* 图表卡片进入视口之前，柱子停在起点；卡片浮现时再一起生长 */
+  html.motion-ready [data-reveal]:not(.is-in) .chart-bar,
+  html.motion-ready [data-reveal]:not(.is-in) .bar-fill {
+    animation-play-state: paused;
+  }
+
+  .viz-page .bar-fill {
+    transform-origin: left center;
+    animation: gb-meter-unfold .9s var(--ease-soft) .3s both;
+  }
+}
+
+@keyframes gb-reveal {
+  0% { opacity: 0; transform: translateY(16px) scale(.98); filter: blur(10px); }
+  60% { opacity: 1; }
+  100% { opacity: 1; transform: none; filter: none; }
+}
+
+@keyframes gb-reveal-flat {
+  0% { opacity: 0; filter: blur(10px); }
+  60% { opacity: 1; }
+  100% { opacity: 1; filter: none; }
 }
 
 /* ---------------------------- 数字滚动 ---------------------------- */
@@ -66,7 +128,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .ticket .meter i {
-    animation: gb-meter-unfold .9s var(--ease-soft) .22s both;
+    animation: gb-meter-unfold 1.1s var(--ease-soft) .4s both;
   }
 }
 
@@ -75,31 +137,91 @@
   to { transform: scaleX(1); }
 }
 
-/* ---------------------------- 悬停抬升 ---------------------------- */
+/* ---------------------------- 悬停：玻璃抬升 ---------------------------- */
 
-.metric {
-  transition: background-color .2s ease;
-}
-
-.metric:hover {
-  background: #fbfcfd;
-}
-
+.metric,
 .kpi,
 .entry,
-.viz-card {
+.viz-card,
+.ticket,
+main .card {
   transition:
-    transform .2s var(--ease-quick),
-    box-shadow .22s ease,
+    transform .28s var(--ease-glass),
+    box-shadow .28s ease,
+    background-color .2s ease,
     border-color .18s ease;
 }
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .home-page .metric:hover,
+  .home-page .entry:hover,
   .kpi:hover,
-  .viz-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 16px 32px -28px rgba(16, 24, 40, .5);
+  main .row .card:hover {
+    transform: translateY(-3px);
   }
+
+  .viz-card:hover,
+  .home-page .ticket:hover {
+    transform: translateY(-2px);
+  }
+
+  .kpi:hover,
+  .viz-card:hover,
+  .home-page .metric:hover,
+  main .row .card:hover {
+    box-shadow: 0 2px 4px rgba(28, 33, 43, .04), 0 22px 48px -20px rgba(28, 33, 43, .28), inset 0 1px 0 rgba(255, 255, 255, .85);
+  }
+
+  .home-page .metric.metric-accent:hover,
+  .kpi.kpi-accent:hover {
+    box-shadow: 0 30px 54px -26px rgba(28, 33, 43, .8), inset 0 1px 0 rgba(255, 255, 255, .14);
+  }
+}
+
+/* ---------------------------- 首页：打回提醒 ---------------------------- */
+/* 图标外圈缓慢扩散三次后停下，只为引起注意，不一直闪 */
+
+@media (prefers-reduced-motion: no-preference) {
+  .home-page .my-form.is-returned .my-form-icon {
+    animation: gb-attention 1.8s ease-out .9s 3;
+  }
+}
+
+@keyframes gb-attention {
+  0% { box-shadow: 0 0 0 0 rgba(161, 53, 44, .38); }
+  70% { box-shadow: 0 0 0 10px rgba(161, 53, 44, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(161, 53, 44, 0); }
+}
+
+/* ---------------------------- 操作结果提示 ---------------------------- */
+/* 「已保存 / 已提交」等提示从上方轻轻落下，提醒刚才的操作成功了 */
+
+@media (prefers-reduced-motion: no-preference) {
+  /* 选择器要压过上面「main > :not(...)」的依次浮现规则 */
+  main > .alert.alert-success:not(.d-none),
+  main > .alert.alert-danger:not(.d-none) {
+    animation: gb-bar-drop .55s var(--ease-glass) .15s backwards;
+  }
+
+  /* 成功提示：右上角轻轻滑入；收走由 js/site.js 负责（加 .is-leaving 播放淡出后移除），
+     鼠标停在上面时不收。失败提示不自动消失。 */
+  main > .alert.alert-success:not(.d-none) {
+    /* 等页面入场动画（main 上有 transform，会改变 fixed 的参照）结束后再滑入，避免位置跳动 */
+    animation: gb-toast-in .32s var(--ease-glass) .5s backwards;
+  }
+
+  main > .alert.alert-success.is-leaving {
+    animation: gb-toast-out .28s ease forwards;
+  }
+}
+
+@keyframes gb-toast-in {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes gb-toast-out {
+  to { opacity: 0; transform: translateY(-6px); }
 }
 
 /* ---------------------------- 按压反馈 ---------------------------- */
@@ -108,22 +230,29 @@
 .btn-line,
 .btn-quiet,
 .viz-btn,
-.unit-btn {
-  transition: transform .1s ease;
+.unit-btn,
+.qr-item {
+  transition:
+    transform .12s ease,
+    background-color .18s ease,
+    color .18s ease,
+    box-shadow .18s ease;
 }
 
 .btn-ink:active,
 .btn-line:active,
 .btn-quiet:active,
 .viz-btn:active,
-.unit-btn:active {
-  transform: translateY(1px) scale(.995);
+.unit-btn:active,
+.qr-item:active {
+  transform: translateY(1px) scale(.98);
 }
 
 /* ---------------------------- 表格行轻移 ---------------------------- */
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .viz-table tbody tr {
+  .viz-table tbody tr,
+  main .table tbody tr > * {
     transition: background-color .16s ease;
   }
 }

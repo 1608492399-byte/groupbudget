@@ -79,6 +79,13 @@ public class ExecutionAnalysisViewModel
     /// <summary>按「预算科目」汇总的执行与增减，取代原先按费用类别的口径。</summary>
     public List<ExecutionRow> Subjects { get; set; } = new();
 
+    /// <summary>
+    /// 「预算科目对照」按部门筛选用：每个部门一张科目表。
+    /// 部门口径与「部门预算执行率」一致——决算取基准表（人员费用已归口人事部），
+    /// 集团合计仍取凭证明细全量（见 Subjects）。
+    /// </summary>
+    public List<DepartmentSubjectTable> SubjectsByDepartment { get; set; } = new();
+
     /// <summary>饼图切片（按预算科目），占比过小的已并入「其他科目」。</summary>
     public List<PieSlice> PieSlices { get; set; } = new();
 
@@ -156,6 +163,20 @@ public class PieSlice
 
     /// <summary>是否为「其他科目」汇总项。</summary>
     public bool IsOther { get; set; }
+}
+
+/// <summary>某个部门的预算科目对照表（行 + 合计）。</summary>
+public class DepartmentSubjectTable
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public List<ExecutionRow> Rows { get; set; } = new();
+
+    public decimal Budget => Rows.Sum(r => r.Budget);
+    public decimal Actual => Rows.Sum(r => r.Actual);
+    public decimal Plan => Rows.Sum(r => r.Plan);
+    public decimal? ExecRate => ExecutionAnalysisViewModel.Ratio(Actual, Budget);
+    public decimal? PlanChangeRate => ExecutionAnalysisViewModel.Ratio(Plan - Actual, Actual);
 }
 
 public class ExecutionRow

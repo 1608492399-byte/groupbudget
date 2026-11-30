@@ -70,31 +70,75 @@ public class FilingController : AppControllerBase
             return View(await BuildViewModelAsync(form, true));
         }
 
-        ValidateLines(vm, form);
+        // 保存草稿只校验金额格式和科目部门范围；偏差原因、必填科目留到「提交审核」时统一检查，
+        // 填到一半也能随时保存，不丢数据
+        ValidateLines(vm, form, forSubmit: false);
         await ValidateSubjectDepartmentScopesAsync(form);
         if (!ModelState.IsValid)
             return View(await BuildViewModelAsync(form, false, vm));
 
-        // 只更新 2027 预算数和原因；2026 两列完全以数据库中的快照为准，忽略前端传值
-        foreach (var input in vm.Lines)
-        {
-            var line = form.Lines.FirstOrDefault(x => x.Id == input.ReportLineId);
-            if (line is null) continue;
-            line.Budget2027 = input.Budget2027;
-            line.Reason = string.IsNullOrWhiteSpace(input.Reason) ? null : input.Reason.Trim();
-        }
+        ApplyLines(vm, form);
 
-        form.VersionNumber++;
+        // 版本号只在提交 / 打回 / 通过时变化（每次都留快照）；保存草稿不再 +1，避免历史版本跳号
         WriteLog("保存填报", form.FormNumber, $"V{form.VersionNumber}，共 {vm.Lines.Count} 行");
         await Db.SaveChangesAsync();
 
-        TempData["Message"] = "已保存草稿，确认无误后请点「提交审核」。";
+        TempData["Message"] = "已保存草稿。偏差原因和必填科目可以稍后补齐，提交审核时会统一检查。";
         return RedirectToAction(nameof(Edit), new { id });
+    }
+
+    /// <summary>
+    /// 自动保存草稿：填报页在用户停手 1–2 秒后调用，返回 JSON，页面不刷新。
+    /// 规则与「保存草稿」相同：只校验金额格式和科目适用范围；偏差原因、必填科目留到提交时检查。
+    /// 页面脚本失效时，「立即保存」按钮仍走上面的 Edit 表单提交。
+    /// </summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Autosave(int id, FilingEditViewModel vm)
+    {
+        var orgId = await CurrentOrganizationIdAsync();
+        var form = await LoadFormAsync(id);
+        if (form is null || orgId is null || form.OrganizationId != orgId.Value)
+            return Forbid();
+
+        if (IsReadOnly(form))
+            return Conflict(new
+            {
+                ok = false,
+                message = form.BudgetBatch.Status != BatchStatus.Published
+                    ? "批次已不在填报期，不能再修改。"
+                    : "单据已「" + form.Status + "」，不能再修改。"
+            });
+
+        ValidateLines(vm, form, forSubmit: false);
+        await ValidateSubjectDepartmentScopesAsync(form);
+        if (!ModelState.IsValid)
+        {
+            return BadRequest(new
+            {
+                ok = false,
+                message = ModelState.Values.SelectMany(x => x.Errors).Select(x => x.ErrorMessage)
+                    .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x)) ?? "有内容无法识别，暂未保存。",
+                fields = ModelState.Where(x => x.Value!.Errors.Count > 0).Select(x => x.Key).ToList()
+            });
+        }
+
+        var changed = ApplyLines(vm, form);
+        if (changed > 0)
+        {
+            // 日志只增不改：同一人对同一张单子，10 分钟内的自动保存只记一条，避免每停一次手就写一行日志
+            if (!await HasRecentSaveLogAsync(form))
+                WriteLog("自动保存", form.FormNumber, $"V{form.VersionNumber}，本次 {changed} 行有改动");
+            await Db.SaveChangesAsync();
+        }
+
+        // 保存时间由页面按用户电脑的时钟显示，不依赖服务器时区
+        return Json(new { ok = true, changed });
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Submit(int id)
+    public async Task<IActionResult> Submit(int id, FilingEditViewModel? vm = null)
     {
         var orgId = await CurrentOrganizationIdAsync();
         var form = await LoadFormAsync(id);
@@ -113,9 +157,26 @@ public class FilingController : AppControllerBase
             return RedirectToAction(nameof(Edit), new { id });
         }
 
+        // 从填报页点「提交」时会带上当前页面上的数据：先按草稿规则存下，再做提交校验。
+        // 这样不必「先保存再提交」；即使提交校验没通过，刚填的内容也已经保存，不会丢。
+        if (vm?.Lines.Count > 0)
+        {
+            ValidateLines(vm, form, forSubmit: false);
+            await ValidateSubjectDepartmentScopesAsync(form);
+            if (!ModelState.IsValid)
+                return View(nameof(Edit), await BuildViewModelAsync(form, false, vm));
+
+            if (ApplyLines(vm, form) > 0)
+            {
+                WriteLog("保存填报", form.FormNumber, $"V{form.VersionNumber}，提交前保存，共 {vm.Lines.Count} 行");
+                await Db.SaveChangesAsync();
+            }
+        }
+
         // 提交时重新按数据库数据全量校验一次，不依赖上一次保存
-        var vm = await BuildViewModelAsync(form, false);
-        ValidateLines(vm, form);
+        ModelState.Clear();
+        var current = await BuildViewModelAsync(form, false);
+        ValidateLines(current, form);
         await ValidateSubjectDepartmentScopesAsync(form);
         if (!ModelState.IsValid)
             return View(nameof(Edit), await BuildViewModelAsync(form, false));
@@ -130,7 +191,45 @@ public class FilingController : AppControllerBase
         WriteLog("提交审核", form.FormNumber, $"V{form.VersionNumber}");
         await Db.SaveChangesAsync();
 
-        TempData["Message"] = "已提交，等待集团审核。提交后数据已锁定，不能修改。";
+        TempData["Message"] = "已提交，等待集团审核。审核前如需修改，可以撤回。";
+        return RedirectToAction(nameof(Edit), new { id });
+    }
+
+    /// <summary>
+    /// 撤回提交：集团还没审核（仍是「已提交」）时，填报员可以把单据拿回来继续修改。
+    /// 代替提交前的「确认提交？」弹窗——提交不再需要确认，因为在审核前随时可以撤回。
+    /// 撤回只改状态，不改数据；提交时的版本快照保留，日志留痕；重新提交时版本号照常 +1。
+    /// </summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Withdraw(int id)
+    {
+        var orgId = await CurrentOrganizationIdAsync();
+        var form = await LoadFormAsync(id);
+        if (form is null || orgId is null || form.OrganizationId != orgId.Value)
+            return Forbid();
+
+        if (form.Status != FormStatus.Submitted)
+        {
+            TempData["Error"] = form.Status == FormStatus.Approved
+                ? "单据已审核通过，不能撤回。"
+                : "只有「已提交」且集团还没审核的单据可以撤回。";
+            return RedirectToAction(nameof(Edit), new { id });
+        }
+
+        if (form.BudgetBatch.Status != BatchStatus.Published)
+        {
+            TempData["Error"] = "批次已不在填报期，不能撤回。";
+            return RedirectToAction(nameof(Edit), new { id });
+        }
+
+        form.Status = FormStatus.Draft;
+        form.SubmittedAt = null;
+        form.SubmittedBy = null;
+        WriteLog("撤回提交", form.FormNumber, $"V{form.VersionNumber}");
+        await Db.SaveChangesAsync();
+
+        TempData["Message"] = "已撤回，可以继续修改，改好后重新提交。";
         return RedirectToAction(nameof(Edit), new { id });
     }
 
@@ -140,6 +239,35 @@ public class FilingController : AppControllerBase
             .Include(x => x.Organization)
             .Include(x => x.Lines).ThenInclude(x => x.Subject)
             .FirstOrDefaultAsync(x => x.Id == id);
+
+    /// <summary>
+    /// 把页面上的 2027 预算数和原因写入单据明细，返回实际有变化的行数。
+    /// 2026 两列完全以数据库中的快照为准，忽略前端传值。
+    /// </summary>
+    private static int ApplyLines(FilingEditViewModel vm, FilingForm form)
+    {
+        var changed = 0;
+        foreach (var input in vm.Lines)
+        {
+            var line = form.Lines.FirstOrDefault(x => x.Id == input.ReportLineId);
+            if (line is null) continue;
+            var reason = string.IsNullOrWhiteSpace(input.Reason) ? null : input.Reason.Trim();
+            if (line.Budget2027 == input.Budget2027 && line.Reason == reason) continue;
+            line.Budget2027 = input.Budget2027;
+            line.Reason = reason;
+            changed++;
+        }
+        return changed;
+    }
+
+    private async Task<bool> HasRecentSaveLogAsync(FilingForm form)
+    {
+        var since = DateTime.Now.AddMinutes(-10);
+        var user = User.Identity?.Name;
+        return await Db.OperationLogs.AnyAsync(x =>
+            x.UserName == user && x.Target == form.FormNumber &&
+            (x.Action == "自动保存" || x.Action == "保存填报") && x.CreatedAt >= since);
+    }
 
     private static bool IsReadOnly(FilingForm form)
         => form.Status == FormStatus.Submitted || form.Status == FormStatus.Approved ||
@@ -222,8 +350,8 @@ public class FilingController : AppControllerBase
         };
     }
 
-    /// <summary>服务端强制校验：金额合法性、偏差原因、必填科目。</summary>
-    private void ValidateLines(FilingEditViewModel vm, FilingForm form)
+    /// <summary>服务端强制校验：金额合法性；提交时（forSubmit）另查偏差原因、必填科目。</summary>
+    private void ValidateLines(FilingEditViewModel vm, FilingForm form, bool forSubmit = true)
     {
         foreach (var input in vm.Lines)
         {
@@ -240,6 +368,10 @@ public class FilingController : AppControllerBase
                     $"「{line.Subject.Name}」的 2027 预算数必须 ≥ 0 且最多两位小数。");
                 continue;
             }
+
+            // 以下两项只在提交时强制；保存草稿允许空白和未写原因
+            if (!forSubmit)
+                continue;
 
             if (line.Subject.IsRequired && input.Budget2027 == 0m)
                 ModelState.AddModelError($"Lines[{vm.Lines.IndexOf(input)}].Budget2027",

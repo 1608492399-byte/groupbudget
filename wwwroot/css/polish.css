@@ -1,43 +1,712 @@
 /* ==========================================================================
-   视觉打磨层（纯静态样式，不依赖任何动画设置）
-   思路：从「一整块白底 + 分割线」改成「暖纸底 + 独立卡片」，拉开层级。
-   1. 只覆盖颜色、圆角、阴影、间距，不改任何栅格列数与内容顺序。
-   2. 作用域限定 body.home-body（首页）与 body.viz-body（执行分析），
-      不碰填报页 .sheet-page、登录页 .auth-page 与其他 Bootstrap 表格页。
-   3. 数值与字号只放大不缩小，保证投影时后排可读。
+   玻璃层（visionOS 式毛玻璃 · 低饱和配色）
+   思路：柔和光晕底 + 半透明玻璃卡片 + 悬浮顶栏 / 侧栏；石墨灰做视觉重心，雾蓝做强调。
+   1. 只覆盖颜色、圆角、阴影、背景与描边，不改任何栅格列数、表格列与内容顺序。
+   2. 所有布局页都加载本文件（登录页只加载 brand.css，其玻璃样式写在 brand.css 末尾）。
+   3. 背景只是渐变光晕，毛玻璃模糊（backdrop-filter）只用在悬浮元素上，大表格不做模糊，保证流畅。
+   4. 涨红跌绿保留，只降低饱和度；金额文字对比度 ≥ 4.5:1。
    ========================================================================== */
 
-/* ------------------------------- 首页 ------------------------------- */
+:root {
+  --g-ink: #1d1d1f;
+  --g-ink-2: #3a3a3c;
+  --g-ink-3: #515156;
+  --g-ink-4: #646469;
+  --g-line: rgba(60, 60, 67, .11);
+  --g-line-2: rgba(60, 60, 67, .19);
 
-body.home-body {
-  --paper-warm: #f6f4ee;
-  --line-warm: #eae4d9;
-  --card-r: 18px;
-  --card-shadow: 0 1px 2px rgba(58, 48, 32, .04), 0 16px 36px -30px rgba(58, 48, 32, .5);
+  --g-graphite: #2b2e35;
+  --g-graphite-2: #3c414b;
+  --g-mist: #6d8aa8;          /* 雾蓝：图形、进度、指示 */
+  --g-mist-ink: #476685;      /* 雾蓝文字：白底 6:1 */
+  --g-mist-soft: rgba(109, 138, 168, .14);
+  --g-up: #a1352c;
+  --g-up-soft: rgba(161, 53, 44, .09);
+  --g-down: #2f6b4f;
+  --g-down-soft: rgba(47, 107, 79, .1);
 
-  background: var(--paper-warm);
+  --g-glass: rgba(255, 255, 255, .8);
+  --g-glass-strong: rgba(255, 255, 255, .92);
+  --g-glass-inner: rgba(255, 255, 255, .86);
+  --g-edge: rgba(60, 60, 67, .08);
+  --g-shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 8px 24px -14px rgba(0, 0, 0, .12);
+  --g-shadow-hover: 0 2px 6px rgba(0, 0, 0, .05), 0 18px 40px -18px rgba(0, 0, 0, .18);
+  --g-highlight: inset 0 1px 0 rgba(255, 255, 255, .6);
+  --g-blur: blur(22px) saturate(170%);
+  --g-r: 18px;
+  --g-r-md: 14px;
+  --g-r-sm: 12px;
 }
 
-body.home-body .footer {
-  background: var(--paper-warm) !important;
-  border-color: var(--line-warm) !important;
+/* ------------------------------- 背景光晕 ------------------------------- */
+
+html {
+  background: #f5f5f7;
 }
 
-body.home-body header .navbar {
-  background: var(--paper-warm) !important;
-  border-bottom-color: var(--line-warm) !important;
+html body,
+body.home-body,
+body.viz-body {
+  background: transparent;
 }
 
-body.viz-body header .navbar {
-  background: var(--paper-warm) !important;
+body:not(.auth-body)::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  /* 苹果式极简：近乎纯净的浅灰底，只留两团极淡的冷暖光，给毛玻璃侧栏一点透出的层次 */
+  background:
+    radial-gradient(50vmax 36vmax at 0% 0%, rgba(176, 192, 214, .32), rgba(176, 192, 214, 0) 70%),
+    radial-gradient(50vmax 40vmax at 100% 100%, rgba(222, 214, 200, .3), rgba(222, 214, 200, 0) 70%),
+    #f5f5f7;
 }
 
-/* 主视觉：底部那条硬分割线换成更轻的暖色线 */
+/* ------------------------------- 页面令牌 ------------------------------- */
+/* 各页面原本各自定义了一套颜色变量，这里统一改写成玻璃配色，组件自动跟随 */
+
+.home-page,
+body.home-body,
+.viz-page,
+.sheet-page {
+  --ink: var(--g-ink);
+  --ink-1: var(--g-ink);
+  --ink-2: var(--g-ink-2);
+  --ink-3: var(--g-ink-3);
+  --ink-4: var(--g-ink-4);
+  --ink-display: #8a8a90;
+  --line: var(--g-line);
+  --line-2: var(--g-line-2);
+  --rule: var(--g-line);
+  --rule-2: var(--g-line-2);
+  --paper: var(--g-glass);
+  --canvas: rgba(255, 255, 255, .35);
+  --tint: rgba(244, 245, 248, .92);
+  --tint-2: rgba(60, 60, 67, .07);
+  --track: rgba(60, 60, 67, .08);
+  --accent: var(--g-mist-ink);
+  --accent-soft: var(--g-mist-soft);
+  --accent-tint: var(--g-mist-soft);
+  --up: var(--g-up);
+  --up-soft: var(--g-up-soft);
+  --down: var(--g-down);
+  --down-soft: var(--g-down-soft);
+}
+
+/* 表格密集的填报页：卡片底更实，数字更清楚 */
+.sheet-page {
+  --paper: var(--g-glass-strong);
+}
+
+/* ==========================================================================
+   应用框架：单一侧栏（macOS 风格）
+   原来「左侧悬浮快捷栏 + 顶部悬浮菜单」两套导航顺序、名称不一致，快捷栏展开时还盖住内容。
+   现在只有一个按业务分组的侧栏：
+   - 宽屏常驻，可收起为图标栏，内容区随之让位，不遮挡；
+   - 窄于 992px 时改为从左侧滑出的抽屉。
+   结构见 views/Shared/_Layout.cshtml（.app-shell / .app-sidebar / .app-main）。
+   ========================================================================== */
+
+:root {
+  --sb-w: 196px; /* 按内容收窄：最长的菜单「集团汇总表」约 120px，账号区只显示账号名（原 244px） */
+  --sb-w-collapsed: 68px;
+  --sb-bg: rgba(246, 246, 248, .78);
+  --sb-line: rgba(60, 60, 67, .1);
+  --sb-hover: rgba(60, 60, 67, .07);
+}
+
+html.sb-collapsed {
+  --sb-w: var(--sb-w-collapsed);
+}
+
+body:not(.auth-body) {
+  margin: 0;
+}
+
+.app-shell {
+  display: flex;
+  align-items: stretch;
+  min-height: 100vh;
+}
+
+/* ---------------------------------- 侧栏 ---------------------------------- */
+
+.app-sidebar {
+  position: sticky;
+  top: 0;
+  z-index: 1030;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  width: var(--sb-w);
+  height: 100vh;
+  padding: 16px 12px 12px;
+  overflow: hidden;
+  border-right: 1px solid var(--sb-line);
+  background: var(--sb-bg);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+}
+
+/* 只在用户点按钮时做宽度过渡，页面加载时不播放 */
+html.sb-animate .app-sidebar {
+  transition: width .32s cubic-bezier(.22, 1, .36, 1);
+}
+
+.sb-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 18px;
+  padding: 2px 6px;
+  color: var(--g-ink);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.sb-brand:hover {
+  color: var(--g-ink);
+}
+
+.sb-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: linear-gradient(160deg, #464b56 0%, #1f2228 100%);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  box-shadow: 0 4px 10px -4px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .18);
+}
+
+.sb-brand-text {
+  display: grid;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.sb-brand-text b {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -.01em;
+}
+
+.sb-brand-text small {
+  color: var(--g-ink-4);
+  font-size: 11.5px;
+}
+
+.sb-nav {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.sb-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.sb-group + .sb-group {
+  margin-top: 16px;
+}
+
+.sb-label {
+  padding: 0 10px 6px;
+  color: var(--g-ink-4);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  white-space: nowrap;
+}
+
+.sb-item {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  height: 36px;
+  margin-bottom: 2px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--g-ink-2);
+  font-size: 14px;
+  text-align: left;
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+  transition: background-color .15s ease, color .15s ease, box-shadow .15s ease;
+}
+
+.sb-item svg,
+.sb-logout svg,
+.tb-menu svg {
+  flex: none;
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sb-item svg {
+  color: var(--g-ink-3);
+}
+
+.sb-item:hover {
+  background: var(--sb-hover);
+  color: var(--g-ink);
+}
+
+/* 当前页：白色胶囊浮起，图标染雾蓝（低饱和版的 macOS 选中态） */
+.sb-item.is-active {
+  background: #fff;
+  color: var(--g-ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .06), 0 0 0 1px rgba(60, 60, 67, .06);
+}
+
+.sb-item.is-active svg {
+  color: var(--g-mist-ink);
+}
+
+.sb-item:focus-visible,
+.sb-logout:focus-visible,
+.sb-account-link:focus-visible,
+.tb-menu:focus-visible {
+  outline: 2px solid var(--g-mist);
+  outline-offset: -2px;
+}
+
+/* 底部：收起按钮 + 账号 */
+.sb-foot {
+  flex: none;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--sb-line);
+}
+
+.sb-toggle {
+  color: var(--g-ink-3);
+  font-size: 13px;
+}
+
+.sb-account {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.sb-account-link {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  color: var(--g-ink);
+  text-decoration: none;
+  transition: background-color .15s ease;
+}
+
+.sb-account-link:hover {
+  background: var(--sb-hover);
+  color: var(--g-ink);
+}
+
+.sb-avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--g-mist-soft);
+  color: var(--g-mist-ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.sb-account-text {
+  display: grid;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.sb-account-text b {
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sb-account-text small {
+  color: var(--g-ink-4);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.sb-logout-form {
+  flex: none;
+  margin: 0;
+}
+
+.sb-logout {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--g-ink-3);
+  transition: background-color .15s ease, color .15s ease;
+}
+
+.sb-logout:hover {
+  background: var(--g-up-soft);
+  color: var(--g-up);
+}
+
+/* 收起为图标栏（只在宽屏生效；窄屏抽屉里始终完整显示） */
+@media (min-width: 992px) {
+  html.sb-collapsed .sb-brand-text,
+  html.sb-collapsed .sb-item > span,
+  html.sb-collapsed .sb-account-text {
+    display: none;
+  }
+
+  html.sb-collapsed .sb-brand,
+  html.sb-collapsed .sb-item {
+    justify-content: center;
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  /* 分组标题收成一条细线 */
+  html.sb-collapsed .sb-label {
+    height: 1px;
+    margin: 0 10px 10px;
+    padding: 0;
+    overflow: hidden;
+    background: var(--sb-line);
+    font-size: 0;
+  }
+
+  html.sb-collapsed .sb-account {
+    flex-direction: column;
+  }
+
+  html.sb-collapsed .sb-account-link {
+    justify-content: center;
+    padding: 6px 0;
+  }
+}
+
+/* ---------------------------------- 主区域 ---------------------------------- */
+
+.app-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.app-content {
+  flex: 1 0 auto;
+  width: 100%;
+  padding: 30px 36px 8px;
+}
+
+.app-main > .footer {
+  margin-top: 0;
+  padding: 14px 36px 22px;
+}
+
+.app-main > .footer > .container-fluid {
+  padding: 0;
+}
+
+/* 窄屏顶部条：宽屏隐藏 */
+.app-topbar {
+  display: none;
+}
+
+.sb-backdrop {
+  display: none;
+}
+
+@media (max-width: 991.98px) {
+  .app-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 1020;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 52px;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--sb-line);
+    background: var(--sb-bg);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    backdrop-filter: blur(24px) saturate(180%);
+  }
+
+  .tb-menu {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--g-ink-2);
+  }
+
+  .tb-menu:hover {
+    background: var(--sb-hover);
+  }
+
+  .tb-brand {
+    color: var(--g-ink);
+    font-size: 14.5px;
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .app-sidebar {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 272px;
+    background: rgba(248, 248, 250, .94);
+    box-shadow: 0 20px 60px -20px rgba(0, 0, 0, .35);
+    transform: translateX(-105%);
+    transition: transform .32s cubic-bezier(.22, 1, .36, 1);
+  }
+
+  body.sb-open .app-sidebar {
+    transform: none;
+  }
+
+  .sb-toggle {
+    display: none;
+  }
+
+  .sb-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1025;
+    display: block;
+    background: rgba(20, 22, 26, .22);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .25s ease;
+  }
+
+  body.sb-open .sb-backdrop {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .app-content {
+    padding: 22px 18px 8px;
+  }
+
+  .app-main > .footer {
+    padding: 12px 18px 20px;
+  }
+}
+
+@media print {
+  .app-sidebar,
+  .app-topbar,
+  .sb-backdrop {
+    display: none !important;
+  }
+}
+
+/* ------------------------------- 页脚 ------------------------------- */
+
+body .footer.footer,
+body.home-body .footer,
+body.viz-body .footer {
+  border-top: 0 !important;
+  background: transparent !important;
+  color: var(--g-ink-4) !important;
+  font-size: 12.5px;
+}
+
+.build-stamp {
+  margin-left: 10px;
+  padding-left: 10px;
+  border-left: 1px solid var(--g-line-2);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   首页
+   ========================================================================== */
+
 .home-page .hero {
-  border-bottom-color: var(--line-warm);
+  border-bottom: 0;
 }
 
-/* 指标从「一格一格」改成「四张独立卡片」 */
+.home-page .hero h1 {
+  letter-spacing: -.03em;
+}
+
+/* 填报员：本部门单据状态提示（打回最醒目，其余状态是安静的说明） */
+.home-page .my-form {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 32em;
+  margin-top: 22px;
+  padding: 11px 16px 11px 11px;
+  border: 1px solid var(--g-edge);
+  border-radius: var(--g-r-md);
+  background: var(--g-glass);
+  box-shadow: var(--g-shadow), var(--g-highlight);
+}
+
+.home-page .my-form-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--g-graphite);
+  color: #fff;
+}
+
+.home-page .my-form-icon svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.home-page .my-form-text {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.home-page .my-form-text b {
+  color: var(--g-ink);
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.home-page .my-form-text span {
+  color: var(--g-ink-3);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.home-page .my-form.is-returned {
+  border-color: rgba(161, 53, 44, .22);
+  background: linear-gradient(100deg, rgba(251, 236, 234, .9), rgba(255, 255, 255, .62) 75%);
+}
+
+.home-page .my-form.is-returned .my-form-icon {
+  background: var(--g-up);
+}
+
+.home-page .my-form.is-returned .my-form-text b {
+  color: var(--g-up);
+}
+
+.home-page .my-form.is-submitted .my-form-icon {
+  background: var(--g-mist-ink);
+}
+
+.home-page .my-form.is-approved .my-form-icon {
+  background: var(--g-down);
+}
+
+/* 打回意见原文：直接引在卡片里，不用再点进去才知道要改什么 */
+.home-page .my-form-text .my-form-quote {
+  display: block;
+  margin-top: 4px;
+  padding-left: 9px;
+  border-left: 2px solid rgba(161, 53, 44, .35);
+  color: var(--g-ink-2, #3a3a3c);
+  font-size: 13px;
+  line-height: 1.5;
+  quotes: none;
+}
+
+/* 审核侧待办：有待审时用深色图标，审完了用绿色勾 */
+.home-page .my-form.is-queue .my-form-icon {
+  background: var(--g-mist-ink);
+}
+
+.home-page .my-form.is-clear .my-form-icon {
+  background: var(--g-down);
+}
+
+.home-page .my-form-text .my-form-sub {
+  margin-top: 3px;
+  color: var(--g-ink-4, #8e8e93);
+  font-size: 12.5px;
+}
+
+/* 填报员只看本部门三个数：宽屏三列等分；窄屏沿用 brand.css 的两列 / 一列 */
+@media (min-width: 992px) {
+  .home-page .metrics.metrics-mine {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* 批次卡：主玻璃面 */
+.home-page .ticket {
+  border: 1px solid var(--g-edge);
+  border-radius: var(--g-r);
+  background: var(--g-glass);
+  box-shadow: var(--g-shadow), var(--g-highlight);
+  overflow: hidden;
+}
+
+.home-page .ticket-foot {
+  background: rgba(255, 255, 255, .4);
+  border-top-color: var(--g-line);
+}
+
+.home-page .pill-live {
+  color: var(--g-mist-ink);
+}
+
+.home-page .meter {
+  background: rgba(60, 60, 67, .09);
+  box-shadow: none;
+}
+
+.home-page .meter > i {
+  background: linear-gradient(90deg, var(--g-mist) 0%, var(--g-mist-ink) 100%);
+}
+
+/* 指标：四张独立玻璃卡 */
 .home-page .metrics {
   gap: 14px;
   margin-top: 30px;
@@ -47,16 +716,13 @@ body.viz-body header .navbar {
   overflow: visible;
 }
 
-.home-page .metric {
-  padding: 20px 22px 22px;
-  background: var(--paper);
-  border: 1px solid var(--line-warm);
-  border-radius: var(--card-r);
-  box-shadow: var(--card-shadow);
-}
-
+.home-page .metric,
 .home-page .metric + .metric {
-  border-left: 1px solid var(--line-warm);
+  padding: 20px 22px 22px;
+  border: 1px solid var(--g-edge);
+  border-radius: var(--g-r);
+  background: var(--g-glass);
+  box-shadow: var(--g-shadow), var(--g-highlight);
 }
 
 .home-page .metric .v {
@@ -66,19 +732,18 @@ body.viz-body header .navbar {
 }
 
 .home-page .metric .k {
-  color: var(--ink-3);
-  letter-spacing: .01em;
+  color: var(--g-ink-3);
 }
 
-/* 压轴指标做深色强调卡：整页只留一个视觉重心 */
+/* 压轴指标：石墨玻璃，整页唯一的深色重心 */
 .home-page .metric.metric-accent {
-  background: #14181d;
-  border-color: #14181d;
-  box-shadow: 0 18px 40px -28px rgba(20, 24, 29, .8);
+  border-color: rgba(255, 255, 255, .14);
+  background: linear-gradient(155deg, rgba(60, 65, 75, .94) 0%, rgba(36, 39, 46, .96) 100%);
+  box-shadow: 0 24px 44px -26px rgba(28, 33, 43, .75), inset 0 1px 0 rgba(255, 255, 255, .12);
 }
 
 .home-page .metric.metric-accent .k {
-  color: rgba(255, 255, 255, .62);
+  color: rgba(255, 255, 255, .66);
 }
 
 .home-page .metric.metric-accent .v {
@@ -87,57 +752,115 @@ body.viz-body header .navbar {
 
 .home-page .metric.metric-accent .v small,
 .home-page .metric.metric-accent .note {
-  color: rgba(255, 255, 255, .58);
+  color: rgba(255, 255, 255, .62);
 }
 
-/* 批次卡与入口卡：统一圆角与阴影语言 */
-.home-page .ticket {
-  border-color: var(--line-warm);
-  border-radius: var(--card-r);
-  box-shadow: 0 1px 2px rgba(58, 48, 32, .05), 0 22px 48px -32px rgba(58, 48, 32, .55);
+.home-page .metric:hover {
+  background: var(--g-glass-strong);
 }
 
-.home-page .entry {
-  border-color: var(--line-warm);
-  border-radius: 16px;
-  box-shadow: 0 1px 2px rgba(58, 48, 32, .03), 0 14px 30px -28px rgba(58, 48, 32, .45);
+.home-page .metric.metric-accent:hover {
+  background: linear-gradient(155deg, rgba(66, 71, 82, .95) 0%, rgba(40, 43, 51, .97) 100%);
 }
 
-.home-page .entry .ico {
-  background: #f4f1ea;
+/* 面板：大玻璃容器，里面的入口卡是更亮的内层玻璃 */
+.home-page .panel {
+  margin-top: 22px;
+  padding: 22px 24px 24px;
+  border: 1px solid var(--g-edge);
+  border-radius: var(--g-r);
+  background: var(--g-glass);
+  box-shadow: var(--g-shadow), var(--g-highlight);
 }
 
 .home-page .panel-head {
-  border-bottom-color: var(--line-warm);
+  border-bottom-color: var(--g-line);
 }
 
-/* 小节标题加一道竖线，读完就知道层级到哪 */
 .home-page .panel-head h2 {
   display: flex;
   align-items: center;
   gap: 10px;
+  letter-spacing: -.01em;
 }
 
 .home-page .panel-head h2::before {
   content: "";
-  width: 3px;
-  height: 17px;
+  width: 4px;
+  height: 16px;
   border-radius: 2px;
-  background: var(--ink);
+  background: var(--g-mist);
 }
 
-/* ---------------------------- 执行分析 ---------------------------- */
-
-body.viz-body {
-  --paper-warm: #f6f4ee;
-  --line-warm: #eae4d9;
-
-  background: var(--paper-warm);
+.home-page .entry {
+  border: 1px solid rgba(255, 255, 255, .8);
+  border-radius: var(--g-r-md);
+  background: var(--g-glass-inner);
+  box-shadow: 0 1px 2px rgba(28, 33, 43, .03);
 }
 
-body.viz-body .footer {
-  background: var(--paper-warm) !important;
-  border-color: var(--line-warm) !important;
+.home-page .entry:hover {
+  background: rgba(255, 255, 255, .9);
+  box-shadow: var(--g-shadow-hover);
+}
+
+.home-page .entry .ico {
+  border-radius: 10px;
+  background: var(--g-mist-soft);
+  color: var(--g-mist-ink);
+}
+
+/* 首页按钮：黑色胶囊 + 白色胶囊（示例里的 Transfer / Request） */
+.home-page .btn-ink,
+.home-page .btn-line,
+.home-page .btn-quiet {
+  border-radius: 999px;
+}
+
+.home-page .btn-ink {
+  background: var(--g-graphite);
+}
+
+.home-page .btn-ink:hover {
+  background: #1d1f24;
+}
+
+.home-page .btn-line {
+  border-color: var(--g-edge);
+  background: rgba(255, 255, 255, .72);
+  box-shadow: var(--g-highlight);
+}
+
+.home-page .btn-line:hover {
+  background: #fff;
+}
+
+.home-page .btn-quiet:hover {
+  background: rgba(255, 255, 255, .6);
+}
+
+/* 交互流程 */
+.home-page .workflow-visual.is-enhanced .workflow-item.is-expanded .workflow-step {
+  background: rgba(255, 255, 255, .85);
+}
+
+/* ==========================================================================
+   执行分析
+   ========================================================================== */
+
+.viz-page .viz-head h1 {
+  letter-spacing: -.03em;
+}
+
+.viz-page .insight-summary,
+.viz-page .kpi,
+.viz-page .kpi + .kpi,
+.viz-page .viz-card,
+.viz-page .chart-grid .viz-card {
+  border: 1px solid var(--g-edge);
+  border-radius: var(--g-r);
+  background: var(--g-glass);
+  box-shadow: var(--g-shadow), var(--g-highlight);
 }
 
 .viz-page .viz-kpi {
@@ -145,19 +868,12 @@ body.viz-body .footer {
   background: transparent;
   border: 0;
   border-radius: 0;
+  box-shadow: none;
   overflow: visible;
 }
 
 .viz-page .kpi {
   padding: 20px 22px;
-  background: var(--paper);
-  border: 1px solid var(--line-warm);
-  border-radius: 18px;
-  box-shadow: 0 1px 2px rgba(58, 48, 32, .04), 0 16px 36px -30px rgba(58, 48, 32, .5);
-}
-
-.viz-page .kpi + .kpi {
-  border-left: 1px solid var(--line-warm);
 }
 
 .viz-page .kpi .v {
@@ -166,8 +882,7 @@ body.viz-body .footer {
   letter-spacing: -.03em;
 }
 
-/* 原来的 min-width:10ch 会把「元」推到很远，金额和单位之间空一大块；
-   改成按内容宽度，单位紧跟数字，滚动计数时宽度自然增长 */
+/* 单位紧跟数字，滚动计数时宽度自然增长 */
 .viz-page .kpi .metric-value {
   min-width: 0;
 }
@@ -176,15 +891,14 @@ body.viz-body .footer {
   margin-left: 4px;
 }
 
-/* 执行率卡做深色强调，和首页呼应 */
 .viz-page .kpi.kpi-accent {
-  background: #14181d;
-  border-color: #14181d;
-  box-shadow: 0 18px 40px -28px rgba(20, 24, 29, .8);
+  border-color: rgba(255, 255, 255, .14);
+  background: linear-gradient(155deg, rgba(60, 65, 75, .94) 0%, rgba(36, 39, 46, .96) 100%);
+  box-shadow: 0 24px 44px -26px rgba(28, 33, 43, .75), inset 0 1px 0 rgba(255, 255, 255, .12);
 }
 
 .viz-page .kpi.kpi-accent .k {
-  color: rgba(255, 255, 255, .62);
+  color: rgba(255, 255, 255, .66);
 }
 
 .viz-page .kpi.kpi-accent .v,
@@ -193,26 +907,2962 @@ body.viz-body .footer {
 }
 
 .viz-page .kpi.kpi-accent .note {
-  color: rgba(255, 255, 255, .58);
+  color: rgba(255, 255, 255, .62);
 }
 
-.viz-page .viz-card {
-  border-color: var(--line-warm);
-  border-radius: 18px;
-  box-shadow: 0 1px 2px rgba(58, 48, 32, .04), 0 18px 40px -32px rgba(58, 48, 32, .5);
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .viz-page .kpi:hover,
+  .viz-page .viz-card:hover {
+    box-shadow: var(--g-shadow-hover), var(--g-highlight);
+  }
 }
 
-.viz-page .insight-summary {
-  border-radius: 16px;
+/* 工具按钮与元/万元切换：玻璃胶囊 */
+.viz-page .viz-btn {
+  border-color: var(--g-edge);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .66);
+  box-shadow: var(--g-highlight);
 }
 
-/* ---------------------------- 页脚构建标记 ---------------------------- */
+.viz-page .viz-btn:hover {
+  background: #fff;
+}
 
-.build-stamp {
-  margin-left: 10px;
-  padding-left: 10px;
-  border-left: 1px solid rgba(17, 22, 27, .14);
-  font-size: 11.5px;
+.viz-page .unit-toggle {
+  border-color: var(--g-edge);
+  background: rgba(255, 255, 255, .6);
+  box-shadow: var(--g-highlight);
+}
+
+.viz-page .unit-btn.is-active {
+  background: var(--g-graphite);
+}
+
+/* 图表：石墨 + 雾蓝两系列 */
+.chart-legend .series-budget { background: var(--g-graphite); }
+.chart-legend .series-plan { background: var(--g-mist); }
+.chart-bar.series-budget-bar { fill: var(--g-graphite); }
+.chart-bar.series-plan-bar { fill: var(--g-mist); }
+.chart-bar.series-budget-bar:hover { fill: #4a505c; }
+.chart-bar.series-plan-bar:hover { fill: #5a7896; }
+
+.pie-track {
+  stroke: rgba(60, 60, 67, .08);
+}
+
+.bar-fill,
+.mini i {
+  background: var(--g-graphite-2);
+}
+
+.viz-page .viz-table thead th {
+  background: transparent;
+}
+
+.viz-page .viz-table tbody tr:hover td,
+.viz-page .bar-row:hover,
+.viz-page .div-row:hover {
+  background: rgba(255, 255, 255, .55);
+}
+
+.viz-page .viz-table tfoot td {
+  background: rgba(255, 255, 255, .45);
+}
+
+.viz-page .viz-table tfoot tr.scope-row td {
+  background: transparent;
+}
+
+.viz-page .viz-foot {
+  border-color: var(--g-edge);
+  background: rgba(255, 255, 255, .45);
+}
+
+.viz-page .chart-tooltip {
+  border: 1px solid var(--g-edge);
+  border-radius: var(--g-r-sm);
+  background: rgba(255, 255, 255, .86);
+  box-shadow: var(--g-shadow-hover);
+  -webkit-backdrop-filter: var(--g-blur);
+  backdrop-filter: var(--g-blur);
+}
+
+.viz-page .tag-flat {
+  background: rgba(60, 60, 67, .07);
+}
+
+/* 预算科目对照右上角的「查看：集团合计 / 部门」切换 */
+.viz-page .viz-scope {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--g-ink-3);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.viz-page .viz-scope .form-select {
+  width: auto;
+  min-width: 140px;
+  padding-top: 5px;
+  padding-bottom: 5px;
+  border-color: var(--g-line-2);
+  border-radius: 10px;
+  background-color: rgba(255, 255, 255, .85);
+  color: var(--g-ink);
+  font-size: 13.5px;
+}
+
+.viz-page .viz-scope .form-select:focus {
+  border-color: var(--g-mist);
+  box-shadow: 0 0 0 3px rgba(109, 138, 168, .22);
+}
+
+/* ==========================================================================
+   部门填报（.sheet-page）
+   ========================================================================== */
+
+.sheet-page .sheet-masthead {
+  padding: 20px 24px;
+  border: 1px solid var(--g-edge);
+  border-radius: var(--g-r);
+  background: var(--g-glass);
+  box-shadow: var(--g-shadow), var(--g-highlight);
+}
+
+.sheet-page .sheet-masthead h1 {
+  letter-spacing: -.02em;
+}
+
+.sheet-page .sheet-rule {
+  padding: 0 6px;
+}
+
+.sheet-page .sheet-notice,
+.sheet-page .sheet-errors {
+  border-radius: var(--g-r-md);
+}
+
+.sheet-page .sheet-notice {
+  border-color: rgba(176, 140, 72, .28);
+  background: rgba(255, 246, 226, .72);
+}
+
+/* 表格容器：更实的玻璃，数字清楚优先 */
+.sheet-page .sheet-viewport {
+  padding: 2px 18px 18px;
+  border: 1px solid var(--g-edge);
+  border-radius: var(--g-r);
+  background: var(--g-glass-strong);
+  box-shadow: var(--g-shadow), var(--g-highlight);
+}
+
+.sheet-page .sheet-block-head {
+  border-color: var(--g-line);
+}
+
+/* 吸顶表头必须不透明，否则滚动时会透出下面的行 */
+.sheet-page .sheet-table thead th {
+  background: #f3f4f7;
+}
+
+.sheet-page .sheet-table tbody tr:hover td,
+.sheet-page .sheet-table tbody tr:hover th {
+  background: rgba(109, 138, 168, .07);
+}
+
+.sheet-page .cat-cell,
+.sheet-page .sheet-table tr.subtotal td {
+  background: rgba(244, 245, 248, .9);
+}
+
+.sheet-page .sheet-table tfoot td {
+  background: var(--g-graphite) !important;
+}
+
+.sheet-page .sheet-table tfoot .num-up {
+  color: #f0b4ad;
+}
+
+.sheet-page .sheet-table tfoot .num-down {
+  color: #a9d8bf;
+}
+
+/* 还没填 2027 预算（为 0）的行：增减额、增幅照常显示，但淡化成灰色，
+   不再一打开空白单子就满屏 -100% 绿字；填了数后（JS 去掉 is-unfilled）恢复红绿 */
+.sheet-page .sheet-table tr.is-unfilled > td[data-cell] {
+  color: var(--g-ink-4);
+  opacity: .55;
+}
+
+/* 原因栏的提示文字只在「该写还没写」的行显示；聚焦时也显示，方便知道这里能填什么 */
+.sheet-page .sheet-table tr:not(.needs-reason) .js-reason:not(:focus)::placeholder {
+  color: transparent;
+}
+
+.sheet-page .sheet-input {
+  border-color: var(--g-line-2);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .9);
+  transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease;
+}
+
+.sheet-page .sheet-input:hover {
+  background: #fff;
+}
+
+.sheet-page .sheet-input:focus {
+  border-color: var(--g-mist);
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(109, 138, 168, .22);
+}
+
+.sheet-page .chip-flag {
+  border-radius: 6px;
+}
+
+/* 底部操作栏：示例里那条悬浮玻璃胶囊 */
+.sheet-page .sheet-actions {
+  bottom: 14px;
+  padding: 10px 12px 10px 14px;
+  border: 1px solid var(--g-edge);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .62);
+  box-shadow: var(--g-shadow-hover), var(--g-highlight);
+  -webkit-backdrop-filter: var(--g-blur);
+  backdrop-filter: var(--g-blur);
+}
+
+.sheet-page .sheet-viewport::-webkit-scrollbar-thumb {
+  background: rgba(60, 60, 67, .22);
+}
+
+/* ==========================================================================
+   Bootstrap 通用页面（集团汇总、决算明细、填报入口及其他后台页）
+   ========================================================================== */
+
+main {
+  --bs-body-color: var(--g-ink);
+}
+
+/* 页面标题 */
+main > .d-flex h2,
+main > h2 {
+  color: var(--g-ink);
+  font-weight: 600;
+  letter-spacing: -.02em;
+}
+
+main .text-muted {
+  color: var(--g-ink-4) !important;
+}
+
+main .text-primary {
+  color: var(--g-mist-ink) !important;
+}
+
+main .text-danger {
+  color: var(--g-up) !important;
+}
+
+main .text-success {
+  color: var(--g-down) !important;
+}
+
+/* 卡片 */
+main .card {
+  border: 1px solid var(--g-edge);
+  border-radius: var(--g-r-md);
+  background: var(--g-glass);
+  box-shadow: var(--g-shadow), var(--g-highlight);
+}
+
+main .card .fs-5 {
+  letter-spacing: -.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 表格：外层是实一些的玻璃面，单元格透明 */
+main .table {
+  --bs-table-bg: transparent;
+  --bs-table-striped-bg: rgba(60, 60, 67, .035);
+  --bs-table-hover-bg: rgba(109, 138, 168, .08);
+  --bs-table-active-bg: rgba(109, 138, 168, .1);
+  border-color: var(--g-line);
+  color: var(--g-ink-2);
+}
+
+main .table > :not(caption) > * > * {
+  border-color: var(--g-line);
+}
+
+main .table thead th,
+main .table > thead.table-light th {
+  --bs-table-bg: #f3f4f7;
+  background-color: #f3f4f7;
+  color: var(--g-ink-3);
+  font-weight: 600;
+}
+
+main .table td.text-end,
+main .table td.num {
+  font-variant-numeric: tabular-nums;
+}
+
+main .table a:not(.btn) {
+  color: var(--g-mist-ink);
+}
+
+main .table-responsive,
+main > table.table {
+  border: 1px solid var(--g-edge);
+  border-radius: var(--g-r-md);
+  background: var(--g-glass-strong);
+  box-shadow: var(--g-shadow), var(--g-highlight);
+}
+
+/* 外框交给容器，表格自己的外边线隐藏，避免双线 */
+main .table-responsive > .table {
+  border-style: hidden;
+}
+
+/* 独立的表格（不在滚动容器里）：用分离边框模型才能有圆角 */
+main > table.table {
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: hidden;
+}
+
+main > table.table > :not(caption) > tr > *,
+main > table.table > :not(caption) > * > tr > * {
+  padding: .7rem .9rem;
+}
+
+main > table.table > tbody > tr:last-child > * {
+  border-bottom: 0;
+}
+
+/* --------------------------------------------------------------------------
+   集团汇总宽表：从「嵌进来的 Excel」变成玻璃面板里的数据表
+   视图里有页内 <style>，加载在本文件之后，所以这里用重复类名提高优先级。
+   - 只留淡横线，竖线压到几乎看不见，三组列（部门 / 年度汇总 / 上年对比）之间用分隔线
+   - 表头磨砂吸顶，「费用类别 / 序号 / 预算科目」三列横向滚动时冻结在左侧，合计行吸底
+   - 列宽、列数、顺序都不变；吸顶/冻结要用分离边框模型，否则边线不跟着走
+   列定位说明：数据行最后 6 列固定为 基本/项目/小计/上年决算/增减/增幅，
+   因此用 nth-last-child 定位分组线，与部门数量无关。
+   -------------------------------------------------------------------------- */
+main .summary-scroll.summary-scroll,
+main .detail-scroll.detail-scroll {
+  --sum-head: rgba(247, 248, 250, .9);
+  --sum-frozen: #f7f8fa;
+  --sum-frozen-hover: #edf0f4;
+  --sum-sub: #eef1f5;
+  --sum-line: rgba(60, 60, 67, .08);
+  --sum-vline: rgba(60, 60, 67, .045);
+  --sum-group: rgba(60, 60, 67, .16);
+  border: 1px solid var(--g-edge);
+  border-radius: var(--g-r);
+  background: rgba(255, 255, 255, .82);
+  box-shadow: var(--g-shadow), var(--g-highlight);
+  overscroll-behavior: contain;
+}
+
+/* 细滚动条，和面板融为一体 */
+main .summary-scroll.summary-scroll::-webkit-scrollbar,
+main .detail-scroll.detail-scroll::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+main .summary-scroll.summary-scroll::-webkit-scrollbar-track,
+main .detail-scroll.detail-scroll::-webkit-scrollbar-track,
+main .summary-scroll.summary-scroll::-webkit-scrollbar-corner,
+main .detail-scroll.detail-scroll::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+main .summary-scroll.summary-scroll::-webkit-scrollbar-thumb,
+main .detail-scroll.detail-scroll::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: rgba(60, 60, 67, .2) padding-box;
+}
+
+main .summary-scroll.summary-scroll::-webkit-scrollbar-thumb:hover,
+main .detail-scroll.detail-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(60, 60, 67, .34) padding-box;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  main .summary-scroll.summary-scroll,
+  main .detail-scroll.detail-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(60, 60, 67, .26) transparent;
+  }
+}
+
+main .summary-table.summary-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  color: var(--g-ink-2);
+}
+
+main .summary-table.summary-table > :not(caption) > tr > * {
+  padding: 6px 10px;
+  line-height: 18px;
+  border-width: 0 1px 1px 0;
+  border-style: solid;
+  border-color: var(--sum-line) var(--sum-vline) var(--sum-line) transparent;
+  background-clip: padding-box;
+}
+
+main .summary-table.summary-table > thead > tr:first-child > :last-child,
+main .summary-table.summary-table > tbody > tr > :last-child,
+main .summary-table.summary-table > tfoot > tr > :last-child {
+  border-right-width: 0;
+}
+
+/* 表头：磨砂玻璃吸顶。第一行高度固定为 31px（18 行高 + 12 内边距 + 1 底线），第二行贴在它下面 */
+main .summary-table.summary-table thead th {
+  background: var(--sum-head);
+  color: var(--g-ink-3);
+  font-weight: 600;
+  vertical-align: middle;
+  border-bottom-color: var(--g-line-2);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(160%);
+}
+
+main .summary-table.summary-table thead tr:nth-child(2) th {
+  top: 31px;
+}
+
+main .summary-table.summary-table thead th .fw-normal {
+  color: var(--g-ink-4);
+}
+
+/* 第一行里跨列的分组标题：更轻，作为小标签 */
+main .summary-table.summary-table thead tr:first-child th[colspan] {
+  color: var(--g-ink-4);
+  font-weight: 500;
+  letter-spacing: .02em;
+}
+
+/* 列组分隔线：部门明细 | 年度汇总 | 上年对比 */
+main .summary-table.summary-table thead tr:first-child > :nth-last-child(4),
+main .summary-table.summary-table thead tr:first-child > :nth-last-child(3),
+main .summary-table.summary-table thead tr:nth-child(2) > :nth-last-child(3),
+main .summary-table.summary-table tbody tr > :nth-last-child(6),
+main .summary-table.summary-table tbody tr > :nth-last-child(3),
+main .summary-table.summary-table tfoot tr > :nth-last-child(6),
+main .summary-table.summary-table tfoot tr > :nth-last-child(3) {
+  border-left-color: var(--sum-group);
+  border-left-width: 1px;
+}
+
+/* 分隔线画在左边后，前一格的右线让出来，避免一粗一细两条 */
+main .summary-table.summary-table thead tr:first-child > :nth-last-child(5),
+main .summary-table.summary-table thead tr:first-child > :nth-last-child(4),
+main .summary-table.summary-table thead tr:nth-child(2) > :nth-last-child(4),
+main .summary-table.summary-table tbody tr > :nth-last-child(7),
+main .summary-table.summary-table tbody tr > :nth-last-child(4),
+main .summary-table.summary-table tfoot tr > :nth-last-child(7),
+main .summary-table.summary-table tfoot tr > :nth-last-child(4) {
+  border-right-color: transparent;
+}
+
+/* 小计列加一点底色，作为本年预算的落点 */
+main .summary-table.summary-table tbody tr > :nth-last-child(4) {
+  background-color: rgba(109, 138, 168, .05);
+  color: var(--g-ink);
+}
+
+/* ---- 冻结左侧三列（费用类别 / 序号 / 预算科目） ---- */
+main .summary-table.summary-table thead tr:first-child > :nth-child(1),
+main .summary-table.summary-table .category-cell {
+  width: 96px;
+  min-width: 96px;
+  max-width: 96px;
+}
+
+main .summary-table.summary-table thead tr:first-child > :nth-child(2),
+main .summary-table.summary-table tbody td.text-center.text-muted {
+  width: 52px;
+  min-width: 52px;
+  max-width: 52px;
+}
+
+main .summary-table.summary-table thead tr:first-child > :nth-child(-n + 3),
+main .summary-table.summary-table .category-cell,
+main .summary-table.summary-table tbody td.text-center.text-muted,
+main .summary-table.summary-table tbody td.text-nowrap,
+main .summary-table.summary-table tbody tr > [colspan],
+main .summary-table.summary-table tfoot tr > [colspan] {
+  position: sticky;
+}
+
+main .summary-table.summary-table thead tr:first-child > :nth-child(1),
+main .summary-table.summary-table .category-cell,
+main .summary-table.summary-table tbody tr > [colspan],
+main .summary-table.summary-table tfoot tr > [colspan] {
+  left: 0;
+}
+
+main .summary-table.summary-table thead tr:first-child > :nth-child(2),
+main .summary-table.summary-table tbody td.text-center.text-muted {
+  left: 96px;
+}
+
+main .summary-table.summary-table thead tr:first-child > :nth-child(3),
+main .summary-table.summary-table tbody td.text-nowrap {
+  left: 148px;
+}
+
+main .summary-table.summary-table tbody td.text-center.text-muted,
+main .summary-table.summary-table tbody td.text-nowrap {
+  z-index: 2;
+  background-color: var(--sum-frozen);
+}
+
+/* 冻结区右缘：一条实线 + 很淡的投影，横向滚动时看得出边界 */
+main .summary-table.summary-table thead tr:first-child > :nth-child(3),
+main .summary-table.summary-table tbody td.text-nowrap,
+main .summary-table.summary-table tbody tr > [colspan],
+main .summary-table.summary-table tfoot tr > [colspan] {
+  border-right-color: var(--sum-group);
+  box-shadow: 6px 0 12px -10px rgba(28, 33, 43, .35);
+}
+
+main .summary-table.summary-table thead tr:first-child > :nth-child(-n + 3) {
+  z-index: 5;
+}
+
+main .summary-table.summary-table tbody td.text-nowrap {
+  color: var(--g-ink);
+}
+
+main .summary-table.summary-table tbody td.text-center.text-muted {
+  color: var(--g-ink-4) !important;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 费用类别：雾蓝分组标签 */
+main .summary-table.summary-table .category-cell {
+  z-index: 2;
+  background: var(--sum-frozen);
+  color: var(--g-mist-ink);
+  font-weight: 600;
+  letter-spacing: .04em;
+  border-right-color: var(--sum-line);
+  border-bottom-color: var(--g-line-2);
+}
+
+/* 行悬停：整行淡雾蓝，冻结列用不透明的同色 */
+main .summary-table.summary-table tbody tr:not(.subtotal-row):hover > td:not(.category-cell) {
+  background-color: rgba(109, 138, 168, .09);
+}
+
+main .summary-table.summary-table tbody tr:not(.subtotal-row):hover > td.text-center.text-muted,
+main .summary-table.summary-table tbody tr:not(.subtotal-row):hover > td.text-nowrap {
+  background-color: var(--sum-frozen-hover);
+}
+
+main .summary-table.summary-table tbody td {
+  transition: background-color .14s ease;
+}
+
+/* 类别小计行：浅雾蓝底，上方一条分隔线 */
+main .summary-table.summary-table .subtotal-row td {
+  background: var(--sum-sub);
+  color: var(--g-ink);
+  font-weight: 600;
+  border-bottom-color: var(--g-line-2);
+}
+
+main .summary-table.summary-table .subtotal-row td[colspan] {
+  z-index: 2;
+  color: var(--g-mist-ink);
+}
+
+/* 总计行：石墨色，吸附在面板底部，和填报页合计行一致 */
+main .summary-table.summary-table .total-row td {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  background: var(--g-graphite);
+  color: #fff;
+  font-weight: 600;
+  border-top: 0;
+  border-bottom-width: 0;
+  border-right-color: rgba(255, 255, 255, .08);
+}
+
+main .summary-table.summary-table .total-row > :nth-last-child(6),
+main .summary-table.summary-table .total-row > :nth-last-child(3) {
+  border-left-color: rgba(255, 255, 255, .2);
+}
+
+main .summary-table.summary-table .total-row td[colspan] {
+  z-index: 4;
+  border-right-color: rgba(255, 255, 255, .2);
+  box-shadow: none;
+}
+
+main .summary-table.summary-table .total-row td.text-end {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 上年决算数里的链接：雾蓝，悬停出下划线 */
+main .summary-table.summary-table a {
+  color: var(--g-mist-ink);
+  text-underline-offset: 3px;
+}
+
+main .summary-table.summary-table a:hover {
+  text-decoration: underline !important;
+  text-decoration-color: rgba(71, 102, 133, .4) !important;
+}
+
+/* 表格下方说明：和面板对齐 */
+main .summary-scroll + .text-muted.small {
+  padding: 0 6px;
+}
+
+/* 窄屏：冻结三列会占掉近半屏，改为不横向冻结（表头吸顶、合计吸底保留） */
+@media (max-width: 767.98px) {
+  main .summary-table.summary-table thead tr:first-child > :nth-child(-n + 3),
+  main .summary-table.summary-table .category-cell,
+  main .summary-table.summary-table tbody td.text-center.text-muted,
+  main .summary-table.summary-table tbody td.text-nowrap,
+  main .summary-table.summary-table tbody tr > [colspan],
+  main .summary-table.summary-table tfoot tr > [colspan] {
+    left: auto;
+    box-shadow: none;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   决算明细（凭证列表）：和集团汇总同一套表格语言
+   面板、滚动条和配色变量与汇总表共用（见上方 .detail-scroll 合并的规则）。
+   这是一张「逐笔阅读」的清单，所以去掉竖线，只在三组列之间留分隔：
+   凭证信息（日期/期间/凭证号）| 归属（部门/预算科目/会计科目/费用属性）| 金额（借方/调整/审定）
+   表头吸顶、合计行吸底，所以面板内部滚动（高度上限 70vh）。
+   -------------------------------------------------------------------------- */
+main .detail-scroll.detail-scroll {
+  max-height: 70vh;
+  overflow: auto;
+  margin-bottom: 12px;
+}
+
+main .detail-table.detail-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  margin-bottom: 0 !important;
+  color: var(--g-ink-2);
+}
+
+main .detail-table.detail-table > :not(caption) > tr > * {
+  padding: 8px 10px;
+  line-height: 20px;
+  border-width: 0 0 1px;
+  border-style: solid;
+  border-color: var(--sum-line);
+  background-clip: padding-box;
+}
+
+main .detail-table.detail-table > tbody > tr:last-child > * {
+  border-bottom-color: transparent;
+}
+
+/* 表头：磨砂吸顶 */
+main .detail-table.detail-table > thead > tr > th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  --bs-table-bg: transparent;
+  background: var(--sum-head);
+  color: var(--g-ink-3);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  white-space: nowrap;
+  border-bottom-color: var(--g-line-2);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(160%);
+}
+
+/* 表头对齐跟随内容：文字列靠左，金额列靠右 */
+main .detail-table.detail-table > thead > tr > :nth-child(4),
+main .detail-table.detail-table > thead > tr > :nth-child(5),
+main .detail-table.detail-table > thead > tr > :nth-child(6) {
+  text-align: left;
+}
+
+main .detail-table.detail-table > thead > tr > :nth-child(n + 8) {
+  text-align: right;
+}
+
+/* 三组列之间的分隔线 */
+main .detail-table.detail-table > thead > tr > :nth-child(4),
+main .detail-table.detail-table > thead > tr > :nth-child(8),
+main .detail-table.detail-table > tbody > tr > :nth-child(4),
+main .detail-table.detail-table > tbody > tr > :nth-child(8),
+main .detail-table.detail-table > tfoot > tr > :nth-child(2) {
+  border-left: 1px solid var(--sum-group);
+}
+
+/* 凭证信息列：等宽数字、次要色 */
+main .detail-table.detail-table > tbody > tr > :nth-child(-n + 3) {
+  color: var(--g-ink-3);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* 部门、预算科目是主信息 */
+main .detail-table.detail-table > tbody > tr > :nth-child(4),
+main .detail-table.detail-table > tbody > tr > :nth-child(5) {
+  color: var(--g-ink);
+}
+
+main .detail-table.detail-table > tbody > tr > :nth-child(6) {
+  color: var(--g-ink-4) !important;
+  font-size: 12px;
+}
+
+/* 金额列：等宽数字；审定金额是决算口径，加一点底色作为落点 */
+main .detail-table.detail-table > tbody > tr > :nth-child(n + 8) {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+main .detail-table.detail-table > tbody > tr > :nth-child(10) {
+  background-color: rgba(109, 138, 168, .05);
+  color: var(--g-ink);
+}
+
+/* 费用属性：小胶囊标签；基本支出石墨灰，项目支出雾蓝 */
+main .detail-table .detail-tag {
+  display: inline-block;
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: rgba(60, 60, 67, .07);
+  color: var(--g-ink-3);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+main .detail-table .detail-tag[data-type="项目支出"] {
+  background: var(--g-mist-soft);
+  color: var(--g-mist-ink);
+}
+
+/* 行悬停：整行淡雾蓝（Bootstrap 的 table-hover 用 inset 阴影上色，这里沿用其变量） */
+main .detail-table.detail-table {
+  --bs-table-hover-bg: rgba(109, 138, 168, .09);
+}
+
+main .detail-table.detail-table > tbody > tr > * {
+  transition: background-color .14s ease, box-shadow .14s ease;
+}
+
+/* 合计行：石墨色，吸附在面板底部 */
+main .detail-table.detail-table > tfoot > tr > td {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  --bs-table-bg: transparent;
+  background: var(--g-graphite);
+  color: #fff;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  border-bottom-width: 0;
+}
+
+main .detail-table.detail-table > tfoot > tr > :nth-child(2) {
+  min-width: 150px; /* 「本页 / 全部」两个数分两行，而不是被挤成三行 */
+  border-left-color: rgba(255, 255, 255, .2);
+}
+
+main .detail-table.detail-table > tfoot > tr > :first-child {
+  color: rgba(255, 255, 255, .72);
+  font-weight: 500;
+}
+
+/* 分页：两颗分开的玻璃胶囊，而不是连在一起的按钮组 */
+main .detail-scroll + nav {
+  padding: 0 6px;
+}
+
+main .detail-scroll + nav .btn-group {
+  gap: 6px;
+}
+
+main .detail-scroll + nav .btn-group > .btn {
+  margin-left: 0;
+  border-radius: 999px;
+  border-color: var(--g-edge);
+  background: rgba(255, 255, 255, .6);
+  color: var(--g-ink-2);
+  box-shadow: var(--g-shadow), var(--g-highlight);
+}
+
+main .detail-scroll + nav .btn-group > .btn:hover {
+  background: #fff;
+  color: var(--g-ink);
+}
+
+main .detail-scroll + nav .btn-group > .btn.disabled {
+  background: rgba(255, 255, 255, .3);
+  color: var(--g-ink-4);
+  box-shadow: none;
+  opacity: .7;
+}
+
+/* --------------------------------------------------------------------------
+   审核详情：底部悬浮的审核操作栏（views/Review/Details.cshtml）
+   原来「通过 / 打回」在 84 行明细表之后，要滚到页底才能操作；现在吸附在窗口底部，
+   左边提示「首次提交 / 重新提交 + 上次打回意见 + 查看本次改动」，中间写打回意见，右边通过。
+   -------------------------------------------------------------------------- */
+main .review-bar {
+  position: sticky;
+  bottom: 14px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 10px 10px 10px 16px;
+  border: 1px solid var(--g-edge);
+  border-radius: var(--g-r);
+  background: rgba(255, 255, 255, .7);
+  box-shadow: var(--g-shadow-hover), var(--g-highlight);
+  -webkit-backdrop-filter: var(--g-blur);
+  backdrop-filter: var(--g-blur);
+}
+
+main .review-bar-note {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--g-ink-3);
+  font-size: 13px;
+}
+
+main .review-bar-tag {
+  flex: none;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--g-mist-soft);
+  color: var(--g-mist-ink);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+main .review-bar-tag.is-first {
+  background: rgba(60, 60, 67, .07);
+  color: var(--g-ink-3);
+}
+
+main .review-bar-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+main .review-bar-link {
+  flex: none;
+  color: var(--g-mist-ink);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+main .review-bar-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+main .review-bar-return {
+  flex: 1.15 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+main .review-bar-return textarea {
+  height: 38px;
+  min-height: 38px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 20px;
+  resize: none;
+  transition: height .2s var(--ease-glass, ease), border-color .16s ease, box-shadow .16s ease;
+}
+
+/* 写意见时展开成三行 */
+main .review-bar-return textarea:focus,
+main .review-bar-return textarea:not(:placeholder-shown) {
+  height: 76px;
+}
+
+main .review-bar-approve {
+  flex: none;
+}
+
+main .review-bar .btn {
+  flex: none;
+  padding: 8px 18px;
+  border-radius: 999px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+main .review-bar .btn-success {
+  border-color: var(--g-graphite);
+  background: var(--g-graphite);
+  color: #fff;
+}
+
+main .review-bar .btn-success:hover,
+main .review-bar .btn-success:focus-visible {
+  border-color: var(--g-graphite-2);
+  background: var(--g-graphite-2);
+}
+
+main .review-bar .btn-danger {
+  border-color: rgba(161, 53, 44, .32);
+  background: rgba(255, 255, 255, .72);
+  color: var(--g-up);
+}
+
+main .review-bar .btn-danger:hover,
+main .review-bar .btn-danger:focus-visible {
+  border-color: rgba(161, 53, 44, .5);
+  background: rgba(251, 236, 234, .95);
+  color: var(--g-up);
+}
+
+@media (max-width: 991.98px) {
+  main .review-bar {
+    flex-wrap: wrap;
+  }
+
+  main .review-bar-note {
+    flex-basis: 100%;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   审核详情明细表（views/Shared/_ReportLines.cshtml）：分「基本支出 / 项目支出」两段
+   段标题行 + 段小计行；类别列、钻取链接跟上主题色（局部 <style> 在本文件之后，所以加 main 提高优先级）
+   -------------------------------------------------------------------------- */
+main .report-lines .rl-section-head > th {
+  padding: 14px 12px 8px;
+  border-color: transparent;
+  border-bottom: 1px solid var(--g-line-2);
+  background: transparent;
+  text-align: left;
+}
+
+main .report-lines > tbody.rl-section:not(:first-of-type) .rl-section-head > th {
+  padding-top: 26px;
+}
+
+main .report-lines .rl-section-name {
+  color: var(--g-ink);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -.01em;
+}
+
+main .report-lines .rl-section-meta {
+  margin-left: 10px;
+  color: var(--g-ink-4);
+  font-size: 12.5px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+main .report-lines .rl-subtotal > td {
+  background: #eef1f5;
+  color: var(--g-ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+main .report-lines .rl-subtotal > td:first-child {
+  color: var(--g-mist-ink);
+}
+
+main .report-lines .category-cell {
+  background: rgba(244, 245, 248, .9);
+  color: var(--g-mist-ink);
+}
+
+main .report-lines .rl-drill {
+  border-bottom: 1px dashed rgba(71, 102, 133, .5);
+  color: var(--g-mist-ink);
+}
+
+main .report-lines .rl-drill:hover {
+  border-bottom-style: solid;
+}
+
+/* --------------------------------------------------------------------------
+   列表页：填报列表（.filing-list）、审核列表（.review-list）
+   短字段（编号、年度、状态、版本、时间、按钮）不换行，长字段（批次名、审核意见）才换行，
+   中等宽度下不再每行挤成三行高。
+   -------------------------------------------------------------------------- */
+main .filing-list th,
+main .review-list th,
+main .filing-list td .btn,
+main .review-list td .btn,
+main .filing-list td .badge,
+main .review-list td .badge {
+  white-space: nowrap;
+}
+
+/* 填报列表：编号、年度、状态、版本、提交时间、操作 */
+main .filing-list td:nth-child(1),
+main .filing-list td:nth-child(3),
+main .filing-list td:nth-child(4),
+main .filing-list td:nth-child(5),
+main .filing-list td:nth-child(6),
+main .filing-list td:nth-child(8) {
+  white-space: nowrap;
+}
+
+main .filing-list td:nth-child(7) {
+  min-width: 16em;
+}
+
+/* 审核列表：部门、编号、状态、版本、提交 / 审核时间、操作 */
+main .review-list td:nth-child(1),
+main .review-list td:nth-child(3),
+main .review-list td:nth-child(4),
+main .review-list td:nth-child(5),
+main .review-list td:nth-child(6),
+main .review-list td:nth-child(7),
+main .review-list td:nth-child(8) {
+  white-space: nowrap;
+}
+
+/* 批次名每行都一样，降为次要信息 */
+main .review-list td:nth-child(2) {
+  color: var(--g-ink-4);
+  font-size: 13px;
+}
+
+main .review-list td:nth-child(6),
+main .review-list td:nth-child(7) {
+  color: var(--g-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 待审核的单子：整行淡雾蓝底 + 左侧色条，一眼看出该处理哪几张 */
+main .review-list tbody tr.is-pending > * {
+  --bs-table-accent-bg: rgba(109, 138, 168, .1);
+}
+
+main .review-list tbody tr.is-pending > td:first-child {
+  box-shadow: inset 3px 0 0 var(--g-mist-ink), inset 0 0 0 9999px var(--bs-table-accent-bg);
+  color: var(--g-ink);
+  font-weight: 600;
+}
+
+/* --------------------------------------------------------------------------
+   批次与基准（views/Admin/Index.cshtml）：入口按钮统一成玻璃胶囊。
+   「修正历史明细」已挪到页面底部的「影响全部部门的维护操作」区（见文件末尾 .danger-zone）
+   -------------------------------------------------------------------------- */
+main .admin-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 批次列表里的偏差阈值：小输入框 + % + 修改按钮，排成一行 */
+main .threshold-form {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  white-space: nowrap;
+}
+
+main .threshold-form .form-control {
+  width: 62px;
+  padding-left: 8px;
+  padding-right: 4px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+main .threshold-form .threshold-unit {
+  margin-right: 4px;
+  color: var(--g-ink-3);
+}
+
+/* 统计卡：和首页指标卡一样左对齐、数字为主 */
+main .admin-stats .card {
+  text-align: left !important;
+}
+
+main .admin-stats .card-body {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 4px;
+  padding: 16px 20px;
+}
+
+main .admin-stats h3 {
+  margin: 0;
+  color: var(--g-ink);
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: -.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+main .admin-stats .text-muted {
+  font-size: 13px;
+}
+
+/* 卡片内贴边的表格（审核流水等）：首尾列留出和卡片标题一致的内边距 */
+main .card-body.p-0 > .table > :not(caption) > tr > :first-child,
+main .card-body.p-0 > .table > :not(caption) > * > tr > :first-child {
+  padding-left: 16px;
+}
+
+main .card-body.p-0 > .table > :not(caption) > tr > :last-child,
+main .card-body.p-0 > .table > :not(caption) > * > tr > :last-child {
+  padding-right: 16px;
+}
+
+main .card > .list-group-flush > .list-group-item {
+  padding-left: 16px;
+  padding-right: 16px;
+  background: transparent;
+}
+
+/* 版本对比：版本下拉框原来写死 300px，操作人邮箱被截断 */
+main select[name="from"],
+main select[name="to"] {
+  min-width: 380px;
+}
+
+/* --------------------------------------------------------------------------
+   费用类别标签跟随滚动（填报单 / 集团汇总 / 审核详情）
+   类别是跨很多行的合并单元格，文字原来垂直居中，往下滚就看不到当前行属于哪个类别。
+   现在类别名放在合并格顶部，并在滚动时贴在表头下方，直到这个类别的行滚完。
+   -------------------------------------------------------------------------- */
+.sheet-page .sheet-table .cat-cell.cat-cell,
+main .summary-table.summary-table .category-cell,
+main .report-lines .category-cell {
+  vertical-align: top !important;
+}
+
+.cat-label {
+  position: sticky;
+  display: block;
+  padding: 8px 0;
+}
+
+/* 填报单：表头吸附在窗口顶部，高约 48px */
+.sheet-page .cat-label {
+  top: 54px;
+}
+
+/* 集团汇总：两行表头共 62px，在面板内部滚动 */
+main .summary-table .cat-label {
+  top: 66px;
+}
+
+/* 审核详情：表头不吸顶，贴窗口顶部 */
+main .report-lines .cat-label {
+  top: 12px;
+}
+
+/* 填报单底部操作栏里的打回意见：一行，过长省略，悬停看全文 */
+.sheet-page .sheet-return-note {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(251, 236, 234, .85);
+  color: var(--g-up);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sheet-page .sheet-return-note b {
+  margin-right: 8px;
+  font-weight: 600;
+}
+
+/* 集团汇总：部门列收起后只看汇总与对比列（导出不受影响） */
+main .summary-table.summary-table.depts-collapsed .dept-col,
+main .summary-table.summary-table.depts-collapsed .dept-group {
+  display: none;
+}
+
+main .summary-tools .summary-dept-jump {
+  width: auto;
+  min-width: 180px;
+}
+
+/* 页面标题右侧的筛选表单（集团汇总的「批次」选择 + 导出报表）：标签不竖排 */
+main > .d-flex > form label {
+  white-space: nowrap;
+}
+
+/* 提示条 */
+main .alert {
+  border-radius: var(--g-r-md);
+}
+
+main .alert-light,
+main .alert-light.border {
+  border-color: var(--g-edge) !important;
+  background: rgba(255, 255, 255, .5);
+}
+
+main .alert-success {
+  border-color: rgba(47, 107, 79, .2);
+  background: rgba(232, 244, 237, .8);
+  color: var(--g-down);
+}
+
+main .alert-danger {
+  border-color: rgba(161, 53, 44, .2);
+  background: rgba(251, 236, 234, .82);
+  color: var(--g-up);
+}
+
+/* 操作结果提示（布局顶部的「已保存 / 已提交 / 已打回」等）：玻璃卡片 + 圆形图标，而不是原生色块 */
+main > .alert-success,
+main > .alert-danger {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border: 1px solid var(--g-edge);
+  background: var(--g-glass-strong);
+  box-shadow: var(--g-shadow), var(--g-highlight);
+  color: var(--g-ink);
+  font-weight: 500;
+}
+
+main > .alert-success::before,
+main > .alert-danger::before {
+  content: "";
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 14px 14px;
+}
+
+main > .alert-success::before {
+  background-color: var(--g-down);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+}
+
+main > .alert-danger::before {
+  background-color: var(--g-up);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M12 6.5v7'/%3E%3Cpath d='M12 17.5h.01'/%3E%3C/svg%3E");
+}
+
+main > .alert-danger {
+  border-color: rgba(161, 53, 44, .25);
+  color: var(--g-up);
+}
+
+/* 成功提示不占版面：浮在内容区右上角的小卡片，几秒后由 js/site.js 收走。
+   做成功了是预期之内的事，只需轻轻告知；失败和需要处理的才留在页面里。 */
+main > .alert-success {
+  position: fixed;
+  top: 18px;
+  right: 22px;
+  z-index: 1070;
+  max-width: min(420px, calc(100vw - 44px));
+  margin: 0;
+  padding: 10px 14px;
+  font-size: 14px;
+  line-height: 1.45;
+  box-shadow: 0 12px 32px -14px rgba(0, 0, 0, .28), var(--g-highlight);
+  cursor: default;
+}
+
+/* 表单控件 */
+main .form-control,
+main .form-select {
+  border-color: var(--g-line-2);
+  border-radius: 10px;
+  background-color: rgba(255, 255, 255, .78);
+  color: var(--g-ink);
+}
+
+main .form-control:focus,
+main .form-select:focus {
+  border-color: var(--g-mist);
+  background-color: #fff;
+  box-shadow: 0 0 0 3px rgba(109, 138, 168, .22);
+}
+
+main .form-label {
+  color: var(--g-ink-3);
+}
+
+/* 按钮：黑色胶囊为主，白色玻璃胶囊为次 */
+main .btn {
+  border-radius: 999px;
+  padding-left: 1rem;
+  padding-right: 1rem;
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease, box-shadow .16s ease, transform .1s ease;
+}
+
+main .btn-sm {
+  padding-left: .8rem;
+  padding-right: .8rem;
+}
+
+main .btn-primary,
+main .btn-success {
+  border-color: var(--g-graphite);
+  background: var(--g-graphite);
+  color: #fff;
+}
+
+main .btn-primary:hover,
+main .btn-primary:focus,
+main .btn-success:hover,
+main .btn-success:focus {
+  border-color: #1d1f24;
+  background: #1d1f24;
+  color: #fff;
+}
+
+/* 「提交」比「保存」更重：保留区分，用雾蓝 */
+main .btn-success {
+  border-color: var(--g-mist-ink);
+  background: var(--g-mist-ink);
+}
+
+main .btn-success:hover,
+main .btn-success:focus {
+  border-color: #3a5670;
+  background: #3a5670;
+}
+
+main .btn-outline-secondary,
+main .btn-outline-primary {
+  border-color: var(--g-edge);
+  background: rgba(255, 255, 255, .66);
+  box-shadow: var(--g-highlight);
+}
+
+main .btn-outline-secondary {
+  color: var(--g-ink-2);
+}
+
+main .btn-outline-primary {
+  color: var(--g-mist-ink);
+}
+
+main .btn-outline-secondary:hover,
+main .btn-outline-primary:hover {
+  border-color: var(--g-edge);
+  background: #fff;
+  color: var(--g-ink);
+}
+
+main .btn:focus-visible,
+main .btn:focus {
+  box-shadow: 0 0 0 3px rgba(109, 138, 168, .3);
+}
+
+/* 禁用态：Bootstrap 的 :disabled 规则更具体，会把按钮刷回原生绿 / 蓝；这里保持主题色，只是明显变淡 */
+main .btn-primary:disabled,
+main .btn-primary.disabled {
+  border-color: var(--g-graphite);
+  background: var(--g-graphite);
+  color: #fff;
+  opacity: .32;
+}
+
+main .btn-success:disabled,
+main .btn-success.disabled {
+  border-color: var(--g-mist-ink);
+  background: var(--g-mist-ink);
+  color: #fff;
+  opacity: .32;
+}
+
+main .btn-outline-secondary:disabled,
+main .btn-outline-secondary.disabled,
+main .btn-outline-primary:disabled,
+main .btn-outline-primary.disabled {
+  border-color: var(--g-line);
+  background: rgba(255, 255, 255, .35);
+  color: var(--g-ink-4);
+  box-shadow: none;
+  opacity: .7;
+}
+
+main .btn:active {
+  transform: translateY(1px) scale(.99);
+}
+
+/* 状态徽章：低饱和底 + 深色字 */
+main .badge {
+  padding: .38em .7em;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+main .badge.bg-danger {
+  background: var(--g-up-soft) !important;
+  color: var(--g-up);
+}
+
+main .badge.bg-success {
+  background: var(--g-down-soft) !important;
+  color: var(--g-down);
+}
+
+main .badge.bg-primary,
+main .badge.bg-info {
+  background: var(--g-mist-soft) !important;
+  color: var(--g-mist-ink);
+}
+
+main .badge.bg-secondary,
+main .badge.bg-light {
+  background: rgba(60, 60, 67, .08) !important;
+  color: var(--g-ink-3);
+}
+
+main .badge.bg-warning {
+  background: rgba(196, 150, 60, .16) !important;
+  color: #7a5200;
+}
+
+/* 选项卡 / 分页 */
+main .nav-tabs {
+  border-bottom-color: var(--g-line);
+}
+
+main .nav-tabs .nav-link.active {
+  border-color: var(--g-edge) var(--g-edge) transparent;
+  background: rgba(255, 255, 255, .7);
+}
+
+main .page-link {
+  color: var(--g-mist-ink);
+}
+
+/* ------------------------------- 兼容兜底 ------------------------------- */
+/* 不支持毛玻璃的老浏览器：悬浮元素用更实的白底，保证文字可读 */
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .app-sidebar,
+  .app-topbar,
+  .sheet-page .sheet-actions,
+  .viz-page .chart-tooltip {
+    background: rgba(250, 250, 252, .96) !important;
+  }
+}
+
+@media print {
+  body:not(.auth-body)::before {
+    display: none;
+  }
+
+  html,
+  html body {
+    background: #fff;
+  }
+
+  .home-page .ticket,
+  .home-page .metric,
+  .home-page .panel,
+  .viz-page .kpi,
+  .viz-page .viz-card,
+  .sheet-page .sheet-masthead,
+  .sheet-page .sheet-viewport,
+  main .card,
+  main .table-responsive {
+    box-shadow: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background: #fff !important;
+  }
+}
+
+/* ==========================================================================
+   撤销条（js/site.js 的 data-undo）：代替确认弹窗。底部居中一条深色胶囊，
+   写明「什么事 · 几秒后生效」和「撤销」；下沿一条细线表示剩余时间。
+   ========================================================================== */
+.undo-toast {
+  position: fixed;
+  left: 50%;
+  /* 留出页面底部吸附操作栏（填报 / 审核）的高度，不挡住按钮 */
+  bottom: 92px;
+  z-index: 1080;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  overflow: hidden;
+  min-width: 280px;
+  padding: 10px 10px 10px 18px;
+  border-radius: 999px;
+  background: rgba(29, 29, 31, .92);
+  color: #f5f5f7;
+  font-size: 14px;
+  box-shadow: 0 18px 40px -16px rgba(0, 0, 0, .45);
+  transform: translateX(-50%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+}
+
+.undo-toast-text {
+  flex: 1 1 auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.undo-toast-btn {
+  flex: none;
+  padding: 5px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: #1d1d1f;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.undo-toast-btn:hover {
+  background: #e8e8ed;
+}
+
+.undo-toast-btn:focus-visible {
+  outline: 2px solid #8ab4f8;
+  outline-offset: 2px;
+}
+
+.undo-toast-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: rgba(255, 255, 255, .55);
+  transform-origin: left center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .undo-toast {
+    animation: undo-toast-in .22s cubic-bezier(.2, .8, .2, 1) both;
+  }
+
+  .undo-toast-bar {
+    animation: undo-toast-bar var(--undo-delay, 5s) linear both;
+  }
+
+  @keyframes undo-toast-in {
+    from { opacity: 0; transform: translate(-50%, 10px); }
+    to { opacity: 1; transform: translate(-50%, 0); }
+  }
+
+  @keyframes undo-toast-bar {
+    from { transform: scaleX(1); }
+    to { transform: scaleX(0); }
+  }
+}
+
+/* ==========================================================================
+   审核详情：部门切换条（同一批次所有部门，颜色表示状态，当前部门高亮）
+   ========================================================================== */
+main .review-switch {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--g-edge);
+  border-radius: var(--g-r-md);
+  background: var(--g-glass);
+}
+
+main .review-switch-sum {
+  color: var(--g-ink-3, #6e6e73);
+  font-size: 12.5px;
+}
+
+main .review-switch-sum b {
+  color: var(--g-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+main .review-switch-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+main .review-switch-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: rgba(60, 60, 67, .05);
+  color: var(--g-ink);
+  font-size: 13px;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color .12s ease, border-color .12s ease;
+}
+
+main .review-switch-item::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #aeaeb2;
+}
+
+main .review-switch-item.is-pending::before { background: #2f6fb0; }
+main .review-switch-item.is-approved::before { background: #2f8a5b; }
+main .review-switch-item.is-returned::before { background: #c9862b; }
+
+/* 待审的部门字重稍重，一眼看出还剩哪些 */
+main .review-switch-item.is-pending {
+  font-weight: 600;
+}
+
+main .review-switch-item:hover {
+  background: rgba(60, 60, 67, .1);
+  color: var(--g-ink);
+}
+
+main .review-switch-item.is-current {
+  border-color: rgba(60, 60, 67, .28);
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .08);
+}
+
+/* ==========================================================================
+   影响全部部门的操作：点按钮先展开「后果说明」小卡片（<details data-popover>），
+   卡片里的按钮写明动作再执行；点卡片外或按 Esc 收起（js/site.js）。不用系统弹窗。
+   ========================================================================== */
+main .op-confirm {
+  position: relative;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+main .op-confirm > summary {
+  list-style: none;
+}
+
+main .op-confirm > summary::-webkit-details-marker {
+  display: none;
+}
+
+main .op-confirm[open] > summary {
+  box-shadow: 0 0 0 3px rgba(60, 60, 67, .12);
+}
+
+main .op-confirm-card {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 40;
+  width: 320px;
+  padding: 12px 14px;
+  border: 1px solid rgba(60, 60, 67, .14);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, .98);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .05), 0 22px 44px -18px rgba(0, 0, 0, .32);
+  color: var(--g-ink);
+  font-size: 13px;
+  line-height: 1.55;
+  text-align: left;
+  white-space: normal;
+}
+
+main .op-confirm-card.is-right {
+  left: auto;
+  right: 0;
+}
+
+main .op-confirm-card > b {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 14px;
+}
+
+main .op-confirm-card ul {
+  margin: 0 0 10px;
+  padding-left: 1.1em;
+  color: var(--g-ink-2, #3a3a3c);
+}
+
+main .op-confirm-card li + li {
+  margin-top: 3px;
+}
+
+main .op-confirm.is-irreversible .op-confirm-card {
+  border-color: rgba(161, 53, 44, .28);
+}
+
+/* 批次表默认 overflow: hidden（为了圆角），会把展开的说明卡片裁掉；这张表放开 */
+main table.batch-table {
+  overflow: visible;
+}
+
+/* 批次表操作列里的说明卡片：右侧几列较窄，卡片向左展开 */
+main td:last-child > .op-confirm .op-confirm-card {
+  left: auto;
+  right: 0;
+}
+
+/* 页面底部的维护操作区：和上面的日常入口明显分开 */
+main .danger-zone {
+  margin-top: 28px;
+  padding: 14px 16px;
+  border: 1px solid rgba(161, 53, 44, .18);
+  border-radius: var(--g-r-md);
+  background: rgba(251, 236, 234, .35);
+}
+
+main .danger-zone h4 {
+  margin: 0 0 10px;
+  color: var(--g-up);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+main .danger-zone-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+main .danger-zone-item p {
+  margin: 2px 0 0;
+  color: var(--g-ink-3, #6e6e73);
+  font-size: 13px;
+}
+
+
+/* 集团汇总：增幅列的比例细条和超阈值标记（数字不变，脚本按格子里的百分比画） */
+main .summary-table.summary-table td.rate-cell {
+  background-image: linear-gradient(to left, var(--rate-color) 0 var(--rate-bar, 0%), transparent var(--rate-bar, 0%));
+  background-repeat: no-repeat;
+  background-size: 100% 3px;
+  background-position: right bottom 3px;
+}
+
+main .summary-table.summary-table td.rate-cell.is-up { --rate-color: rgba(161, 53, 44, .38); }
+main .summary-table.summary-table td.rate-cell.is-down { --rate-color: rgba(47, 107, 79, .38); }
+main .summary-table.summary-table td.rate-cell.is-flat { --rate-color: transparent; }
+
+main .summary-table.summary-table td.rate-cell.is-over {
+  font-weight: 600;
+}
+
+main .summary-table.summary-table td.rate-cell.is-over.is-up { color: var(--g-up); }
+main .summary-table.summary-table td.rate-cell.is-over.is-down { color: var(--g-down); }
+
+/* ==========================================================================
+   控件语言统一（ui-redesign 10/11）
+   - 只读的输入框（如已截止批次的基准数）看起来就是一段文字，不再像能填的框；
+   - 不可用的按钮鼠标变成「禁止」，并由页面上的 title 说明原因。
+   ========================================================================== */
+main .form-control[readonly] {
+  border-color: transparent;
+  background-color: transparent;
+  box-shadow: none;
+  color: var(--g-ink);
+  cursor: default;
+}
+
+main .form-control[readonly]:focus {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* 只对真正的 <button disabled> 放开指针（为了显示 title 说明，点了也不会提交）；
+   a.btn.disabled（如分页）仍靠 pointer-events: none 防止点击，不能放开 */
+main button.btn:disabled {
+  cursor: not-allowed;
+  pointer-events: auto;
+}
+
+/* ==========================================================================
+   ⓘ 说明（<details class="info-tip" data-popover>）：界面上不常驻说明文字，
+   口径、规则等有用的说明收进标题旁的小图标，点开才看到；点外面或按 Esc 收起（js/site.js）。
+   ========================================================================== */
+main .title-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+main .title-line > h1,
+main .title-line > h2,
+main .title-line > h4 {
+  margin-bottom: 0;
+}
+
+main .info-tip {
+  position: relative;
+  display: inline-block;
+  vertical-align: middle;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.55;
+  letter-spacing: 0;
+}
+
+main .info-tip > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  list-style: none;
+  padding: 2px;
+  border-radius: 999px;
+  color: #aeaeb2;
+  cursor: pointer;
+  user-select: none;
+  transition: color .12s ease, background-color .12s ease;
+}
+
+main .info-tip > summary::-webkit-details-marker {
+  display: none;
+}
+
+main .info-tip > summary svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+main .info-tip > summary span {
+  font-size: 12.5px;
+}
+
+main .info-tip > summary:hover,
+main .info-tip[open] > summary {
+  color: var(--g-ink);
+}
+
+main .info-tip > summary:focus-visible {
+  outline: 2px solid rgba(47, 111, 176, .5);
+  outline-offset: 1px;
+}
+
+main .info-tip-card {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: -6px;
+  z-index: 60;
+  width: min(340px, calc(100vw - 32px));
+  padding: 10px 14px;
+  border: 1px solid rgba(60, 60, 67, .14);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .98);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .05), 0 22px 44px -18px rgba(0, 0, 0, .3);
+  color: var(--g-ink-2, #3a3a3c);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.6;
+  text-align: left;
+  white-space: normal;
+}
+
+/* 靠近右边时向左展开（js/site.js 打开时判断） */
+main .info-tip.is-flip .info-tip-card {
+  left: auto;
+  right: -6px;
+}
+
+main .info-tip-card > b {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--g-ink);
+}
+
+main .info-tip-card p {
+  margin: 0;
+}
+
+main .info-tip-card p + p {
+  margin-top: 6px;
+}
+
+/* 卡片标题旁的 ⓘ */
+main .card-header-tip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 执行分析指标卡：ⓘ 放在卡片右上角，不占一行 */
+body.viz-body .kpi {
+  position: relative;
+}
+
+body.viz-body .kpi > .kpi-tip {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+}
+
+/* 明细表底部「计算口径 ⓘ」 */
+main .report-foot {
+  margin-top: 8px;
+}
+
+/* 维护操作区：只留标题和按钮，说明在按钮展开的卡片里 */
+main .danger-zone-item {
+  align-items: center;
+}
+
+/* ==========================================================================
+   集团汇总：工作台式大表
+   - 一屏一个滚动区：表格高度由脚本算到窗口底部，页面不滚、页脚不显示；
+   - 左三列（类别 / 序号 / 科目）和右四列（小计 / 上年决算 / 增减 / 增幅）都固定，
+     中间的部门列横向滚动，最重要的合计数始终在眼前；
+   - 0 值淡化、合计行改为轻量的粗体行、悬停时十字参照（行 + 列）。
+   列数、顺序、金额都不变；「小计」表头改为跨两行只是为了能固定在右侧。
+   ========================================================================== */
+body.summary-body .footer {
+  display: none;
+}
+
+main .summary-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 20px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+main .summary-head h2 {
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -.01em;
+}
+
+main .summary-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+main .summary-actions form {
+  margin: 0;
+}
+
+main .summary-actions #summaryBatch {
+  width: auto;
+  max-width: 300px;
+}
+
+main .summary-scroll.summary-scroll {
+  max-height: none;
+  height: 72vh;
+}
+
+/* ---- 右侧固定四列 ---- */
+main .summary-table.summary-table > thead > tr:first-child > :nth-last-child(-n + 4),
+main .summary-table.summary-table > tbody > tr > :nth-last-child(-n + 4),
+main .summary-table.summary-table > tfoot > tr > :nth-last-child(-n + 4) {
+  position: sticky;
+}
+
+main .summary-table.summary-table > thead > tr:first-child > :nth-last-child(1),
+main .summary-table.summary-table > tbody > tr > :nth-last-child(1),
+main .summary-table.summary-table > tfoot > tr > :nth-last-child(1) {
+  right: 0;
+  width: 96px;
+  min-width: 96px;
+  max-width: 96px;
+}
+
+main .summary-table.summary-table > thead > tr:first-child > :nth-last-child(2),
+main .summary-table.summary-table > tbody > tr > :nth-last-child(2),
+main .summary-table.summary-table > tfoot > tr > :nth-last-child(2) {
+  right: 96px;
+  width: 116px;
+  min-width: 116px;
+  max-width: 116px;
+}
+
+main .summary-table.summary-table > thead > tr:first-child > :nth-last-child(3),
+main .summary-table.summary-table > tbody > tr > :nth-last-child(3),
+main .summary-table.summary-table > tfoot > tr > :nth-last-child(3) {
+  right: 212px;
+  width: 120px;
+  min-width: 120px;
+  max-width: 120px;
+}
+
+main .summary-table.summary-table > thead > tr:first-child > :nth-last-child(4),
+main .summary-table.summary-table > tbody > tr > :nth-last-child(4),
+main .summary-table.summary-table > tfoot > tr > :nth-last-child(4) {
+  right: 332px;
+  width: 124px;
+  min-width: 124px;
+  max-width: 124px;
+  border-left: 1px solid var(--sum-group);
+  box-shadow: -6px 0 12px -10px rgba(28, 33, 43, .35);
+}
+
+/* 固定列必须是不透明底色，否则滚过去的部门数字会透出来 */
+main .summary-table.summary-table > tbody > tr > :nth-last-child(-n + 4) {
+  z-index: 2;
+  background-color: #fbfbfc;
+}
+
+main .summary-table.summary-table > tbody > tr > :nth-last-child(4) {
+  background-color: #f3f5f8;
+  color: var(--g-ink);
+  font-weight: 600;
+}
+
+main .summary-table.summary-table > thead > tr:first-child > :nth-last-child(-n + 4) {
+  z-index: 6;
+  background-color: #f4f5f7;
+}
+
+main .summary-table.summary-table > tbody > .subtotal-row > :nth-last-child(-n + 4) {
+  background-color: var(--sum-sub);
+}
+
+main .summary-table.summary-table tbody tr:not(.subtotal-row):hover > td:nth-last-child(-n + 4) {
+  background-color: var(--sum-frozen-hover);
+}
+
+/* 表头分组线跟着新结构走：「年度预算数」两列前一条，「小计」前一条（由固定列的左线承担） */
+main .summary-table.summary-table thead tr:nth-child(2) > :nth-last-child(3) {
+  border-left-width: 0;
+}
+
+main .summary-table.summary-table thead tr:nth-child(2) > :nth-last-child(2) {
+  border-left: 1px solid var(--sum-group);
+}
+
+/* ---- 0 值淡化：「-」只是占位，不该和真实数字抢注意力 ---- */
+main .summary-table.summary-table td.is-zero {
+  color: rgba(60, 60, 67, .2);
+}
+
+/* ---- 合计行：不再是整条黑底，改为浅底粗体 + 上方一条实线，仍吸附在底部 ---- */
+main .summary-table.summary-table .total-row td {
+  background: #f4f5f7;
+  color: var(--g-ink);
+  font-weight: 650;
+  border-top: 1.5px solid rgba(60, 60, 67, .4);
+  border-right-color: var(--sum-vline);
+}
+
+main .summary-table.summary-table .total-row > :nth-last-child(6),
+main .summary-table.summary-table .total-row > :nth-last-child(3) {
+  border-left-color: var(--sum-group);
+}
+
+main .summary-table.summary-table .total-row td[colspan] {
+  border-right-color: var(--sum-group);
+  box-shadow: 6px 0 12px -10px rgba(28, 33, 43, .35);
+}
+
+main .summary-table.summary-table .total-row > :nth-last-child(-n + 4) {
+  z-index: 4;
+}
+
+main .summary-table.summary-table .total-row > :nth-last-child(4) {
+  border-left: 1px solid var(--sum-group);
+  box-shadow: -6px 0 12px -10px rgba(28, 33, 43, .35);
+}
+
+main .summary-table.summary-table .total-row td.is-zero {
+  color: rgba(60, 60, 67, .28);
+}
+
+/* ---- 十字参照：悬停格子所在的整列（含表头）淡淡加亮；用内阴影，不改变固定列的不透明底色 ---- */
+main .summary-table.summary-table .col-hover {
+  box-shadow: inset 0 0 0 999px rgba(109, 138, 168, .08);
+}
+
+main .summary-table.summary-table th.col-hover {
+  color: var(--g-ink);
+}
+
+/* 窄屏：右侧四列不固定，否则中间几乎没有可看的部门列 */
+@media (max-width: 991.98px) {
+  main .summary-table.summary-table > thead > tr:first-child > :nth-last-child(-n + 4),
+  main .summary-table.summary-table > tbody > tr > :nth-last-child(-n + 4),
+  main .summary-table.summary-table > tfoot > tr > :nth-last-child(-n + 4) {
+    right: auto;
+    box-shadow: none;
+  }
+
+  main .summary-table.summary-table > thead > tr:first-child > :nth-last-child(-n + 4) {
+    position: sticky;
+  }
+
+  main .summary-table.summary-table > tbody > tr > :nth-last-child(-n + 4),
+  main .summary-table.summary-table > tfoot > tr:not(.total-row) > :nth-last-child(-n + 4) {
+    position: static;
+  }
+}
+
+/* ==========================================================================
+   决算明细表：字号、行高、合计行、0 值与集团汇总表统一
+   - 全表 12px / 行高 18px / 内边距 6px 10px（原来正文 16px、会计科目 12px，一行里大小混用）；
+   - 合计行改为浅底粗体 + 上方实线（和集团汇总一致，不再是整条黑底）；
+   - 「-」淡化为浅灰。
+   ========================================================================== */
+main .detail-table.detail-table {
+  font-size: 12px;
+}
+
+main .detail-table.detail-table > :not(caption) > tr > * {
+  padding: 6px 10px;
+  line-height: 18px;
+}
+
+main .detail-table.detail-table > thead > tr > th {
+  font-size: 12px;
+}
+
+main .detail-table.detail-table > tbody > tr > :nth-child(6) {
+  font-size: inherit;
+}
+
+main .detail-table.detail-table td.is-zero {
+  color: rgba(60, 60, 67, .2) !important;
+}
+
+main .detail-table.detail-table > tfoot > tr > td {
+  background: #f4f5f7;
+  color: var(--g-ink);
+  font-weight: 650;
+  border-top: 1.5px solid rgba(60, 60, 67, .4);
+}
+
+main .detail-table.detail-table > tfoot > tr > :nth-child(2) {
+  border-left-color: var(--sum-group);
+}
+
+main .detail-table.detail-table > tfoot > tr > :first-child {
+  color: var(--g-ink-3);
+  font-weight: 500;
+}
+
+main .detail-table.detail-table > tfoot > tr > td.is-zero {
+  color: rgba(60, 60, 67, .28) !important;
+}
+
+/* ==========================================================================
+   审核详情明细表：字号、行高、线条、合计行与集团汇总 / 决算明细统一
+   - 全表 12px / 行高 18px / 内边距 6px 10px（原来 16px），表头副标题 11px；
+   - 只留横线和很淡的竖线，不再是满格的粗网格；
+   - 合计行浅底粗体 + 上方实线；0 值（0.00、「—」）淡化。
+   ========================================================================== */
+main .report-lines.report-lines {
+  /* 线条与表头底色变量：和集团汇总 / 决算明细同值（那两张表的变量只定义在它们自己身上） */
+  --sum-head: rgba(247, 248, 250, .9);
+  --sum-line: rgba(60, 60, 67, .08);
+  --sum-vline: rgba(60, 60, 67, .045);
+  --sum-group: rgba(60, 60, 67, .16);
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 12px;
+}
+
+main .report-lines.report-lines > :not(caption) > tr > * {
+  padding: 6px 10px;
+  line-height: 18px;
+  border-width: 0 1px 1px 0;
+  border-style: solid;
+  border-color: var(--sum-line) var(--sum-vline) var(--sum-line) transparent;
+}
+
+main .report-lines.report-lines > :not(caption) > tr > :last-child {
+  border-right-width: 0;
+}
+
+main .report-lines.report-lines > thead > tr > th {
+  background: var(--sum-head);
+  color: var(--g-ink-3);
+  font-size: 12px;
+  font-weight: 600;
+  vertical-align: middle;
+  border-bottom-color: var(--g-line-2);
+}
+
+main .report-lines.report-lines > thead small {
+  font-size: 11px;
+  font-weight: 400;
+}
+
+main .report-lines.report-lines td.text-end {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+main .report-lines.report-lines .category-cell {
+  font-size: 12px;
+  letter-spacing: .04em;
+}
+
+/* 段标题行不画格线，作为分段标题 */
+main .report-lines.report-lines .rl-section-head > th {
+  border-color: transparent;
+  border-bottom: 1px solid var(--g-line-2);
+}
+
+main .report-lines.report-lines .rl-section-name {
+  font-size: 14px;
+}
+
+main .report-lines.report-lines .rl-section-meta {
+  font-size: 12px;
+}
+
+main .report-lines.report-lines td .small {
+  font-size: inherit;
+}
+
+main .report-lines.report-lines > tfoot > tr > td {
+  --bs-table-bg: transparent;
+  background: #f4f5f7;
+  color: var(--g-ink);
+  font-weight: 650;
+  border-top: 1.5px solid rgba(60, 60, 67, .4);
+  border-bottom-width: 0;
+}
+
+main .report-lines.report-lines > tfoot > tr > td:first-child {
+  color: var(--g-ink-3);
+  font-weight: 500;
+}
+
+main .report-lines.report-lines td.is-zero,
+main .report-lines.report-lines td.is-zero > span {
+  color: rgba(60, 60, 67, .2) !important;
+}
+
+main .report-lines.report-lines > tfoot td.is-zero {
+  color: rgba(60, 60, 67, .28) !important;
+}
+
+/* ==========================================================================
+   审核详情：审核流水、历史版本——和上方明细表同一套字号与层次
+   - 卡片标题 14px，括号里的说明改成标题旁的灰色小字；
+   - 表格 12px / 行高 18px，结论、动作用小胶囊标签（打回暖色、通过绿色、提交灰蓝）；
+   - 历史版本每行：版本号 · 标签 · 时间 · 操作人，只有打回才显示意见；右侧小箭头表示可展开。
+   ========================================================================== */
+main .review-log > .card-header,
+main .version-history > .card-header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 12px 16px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+main .review-log .card-sub,
+main .version-history .card-sub {
+  color: var(--g-ink-4);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+main .log-table.log-table {
+  font-size: 12px;
+}
+
+main .log-table.log-table > :not(caption) > tr > * {
+  padding: 7px 16px;
+  line-height: 18px;
+  border-color: rgba(60, 60, 67, .08);
+  vertical-align: middle;
+}
+
+main .log-table.log-table > thead > tr > th {
+  background: rgba(247, 248, 250, .9);
+  color: var(--g-ink-3);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+main .review-log .log-table > tbody > tr > :first-child,
+main .review-log .log-table > tbody > tr > :nth-child(3) {
+  color: var(--g-ink-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+main .review-log .log-table > tbody > tr > :nth-child(4) {
+  color: var(--g-ink);
+}
+
+main .review-log .log-table > tbody > tr > :last-child {
+  color: var(--g-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 动作 / 结论标签 */
+main .vh-tag {
+  display: inline-block;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: rgba(60, 60, 67, .07);
+  color: var(--g-ink-3);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+main .vh-tag[data-action="打回"],
+main .vh-tag[data-action="已打回"] {
+  background: rgba(201, 134, 43, .13);
+  color: #8a5a12;
+}
+
+main .vh-tag[data-action="审核通过"] {
+  background: rgba(47, 138, 91, .12);
+  color: #2f6b4f;
+}
+
+main .vh-tag[data-action="提交"] {
+  background: rgba(47, 111, 176, .1);
+  color: #2f5f8f;
+}
+
+/* 历史版本列表 */
+main .version-history .list-group-item {
+  padding: 0;
+  border-color: rgba(60, 60, 67, .08);
+  font-size: 12px;
+}
+
+main .version-history .vh-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 16px;
+  list-style: none;
+  cursor: pointer;
+  transition: background-color .12s ease;
+}
+
+main .version-history .vh-row::-webkit-details-marker {
+  display: none;
+}
+
+main .version-history .vh-row:hover {
+  background: rgba(109, 138, 168, .06);
+}
+
+/* 右侧小箭头：收起朝右，展开朝下 */
+main .version-history .vh-row::after {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-left: auto;
+  border-right: 1.5px solid #aeaeb2;
+  border-bottom: 1.5px solid #aeaeb2;
+  transform: rotate(-45deg);
+  transition: transform .15s ease;
+}
+
+main .version-history details[open] > .vh-row::after {
+  transform: rotate(45deg);
+}
+
+main .version-history .vh-ver {
+  min-width: 34px;
+  color: var(--g-ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+main .version-history .vh-time {
+  color: var(--g-ink-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+main .version-history .vh-who {
+  color: var(--g-ink-4);
+  white-space: nowrap;
+}
+
+main .version-history .vh-note {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--g-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 展开后的按钮和快照表：缩进到和行内容对齐 */
+main .version-history details > div {
+  margin-left: 16px;
+  margin-right: 16px;
+}
+
+main .version-history details[open] {
+  padding-bottom: 14px;
+  background: rgba(247, 248, 250, .5);
+}
+
+main .version-history .vh-table td.text-end {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   集团审核列表：和数据表同一套字号与层次
+   - 标题 22px；状态筛选改为分段控件，导出放右侧，排成一行；
+   - 表格 12px，表头灰色小字，去掉斑马纹，只留细横线；
+   - 状态改为浅色小胶囊（和审核流水的标签同色系），人名一行、时间一行灰色等宽数字。
+   ========================================================================== */
+main .list-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 20px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+main .list-head h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -.01em;
+}
+
+main .list-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+  flex: 1 1 auto;
+  justify-content: space-between;
+  margin-left: 8px;
+}
+
+main .list-export {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+main .list-export .form-select {
+  width: auto;
+  max-width: 280px;
+}
+
+/* 分段控件：灰色底槽 + 选中项白色浮起，替代一排描边按钮 */
+main .seg {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 9px;
+  background: rgba(60, 60, 67, .08);
+}
+
+main .seg > .btn {
+  padding: 3px 14px;
+  border: 0 !important;
+  border-radius: 7px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--g-ink-3) !important;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+main .seg > .btn:hover {
+  color: var(--g-ink) !important;
+}
+
+main .seg > .btn.btn-primary {
+  background: #fff !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .12), 0 0 0 .5px rgba(0, 0, 0, .04) !important;
+  color: var(--g-ink) !important;
+  font-weight: 600;
+}
+
+/* 表格 */
+main .review-list.review-list {
+  --bs-table-striped-bg: transparent;
+  font-size: 12px;
+}
+
+main .review-list.review-list > :not(caption) > tr > * {
+  padding: 9px 14px;
+  line-height: 18px;
+  border-color: rgba(60, 60, 67, .08);
+  vertical-align: middle;
+}
+
+main .review-list.review-list > thead > tr > th {
+  background: rgba(247, 248, 250, .9);
+  color: var(--g-ink-3);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+main .review-list.review-list td:nth-child(1) {
+  color: var(--g-ink);
+  font-weight: 500;
+}
+
+main .review-list.review-list td:nth-child(2) {
+  font-size: inherit;
+}
+
+main .review-list.review-list td:nth-child(3),
+main .review-list.review-list td:nth-child(5) {
+  color: var(--g-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+main .review-list .who,
+main .review-list .when {
+  display: block;
+}
+
+main .review-list .who {
+  color: var(--g-ink-2);
+}
+
+/* 还没人提交 / 审核时只剩时间格里的一个「—」，不叠两行横线 */
+main .review-list .who:empty {
+  display: none;
+}
+
+main .review-list .when {
+  color: var(--g-ink-4);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 状态：浅色小胶囊 */
+main .review-list .badge {
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+main .review-list .badge.bg-primary { background: rgba(47, 111, 176, .1) !important; color: #2f5f8f; }
+main .review-list .badge.bg-success { background: rgba(47, 138, 91, .12) !important; color: #2f6b4f; }
+main .review-list .badge.bg-danger { background: rgba(201, 134, 43, .13) !important; color: #8a5a12; }
+main .review-list .badge.bg-secondary { background: rgba(60, 60, 67, .07) !important; color: var(--g-ink-3); }
+
+main .review-list td .btn-sm {
+  padding: 2px 14px;
+  font-size: 12px;
+}
+
+/* ==========================================================================
+   预算填报列表：和集团审核列表同一套样式（标题、12px 表格、浅色状态标签）
+   ========================================================================== */
+main .list-head h2 small {
+  margin-left: 6px;
+  color: var(--g-ink-4) !important;
+  font-size: 14px !important;
+  font-weight: 400;
+}
+
+main .filing-list.filing-list {
+  --bs-table-striped-bg: transparent;
+  font-size: 12px;
+}
+
+main .filing-list.filing-list > :not(caption) > tr > * {
+  padding: 9px 14px;
+  line-height: 18px;
+  border-color: rgba(60, 60, 67, .08);
+  vertical-align: middle;
+}
+
+main .filing-list.filing-list > thead > tr > th {
+  background: rgba(247, 248, 250, .9);
+  color: var(--g-ink-3);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+main .filing-list.filing-list td:nth-child(1) {
+  color: var(--g-ink);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+main .filing-list.filing-list td:nth-child(2) {
+  color: var(--g-ink-4);
+}
+
+main .filing-list.filing-list td:nth-child(3),
+main .filing-list.filing-list td:nth-child(5),
+main .filing-list.filing-list td:nth-child(6) {
+  color: var(--g-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 打回意见：暖色正文，不再是红色小字 */
+main .filing-list.filing-list td:nth-child(7) {
+  color: #8a5a12 !important;
+  font-size: inherit;
+}
+
+main .filing-list .badge {
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+main .filing-list .badge.bg-primary { background: rgba(47, 111, 176, .1) !important; color: #2f5f8f; }
+main .filing-list .badge.bg-success { background: rgba(47, 138, 91, .12) !important; color: #2f6b4f; }
+main .filing-list .badge.bg-danger { background: rgba(201, 134, 43, .13) !important; color: #8a5a12; }
+main .filing-list .badge.bg-secondary { background: rgba(60, 60, 67, .07) !important; color: var(--g-ink-3); }
+
+main .filing-list td .btn-sm {
+  padding: 2px 14px;
+  font-size: 12px;
+}
+
+/* ==========================================================================
+   导出、批次与基准、决算导入、演示账号等工具页（body.tool-body）：
+   和集团汇总 / 审核列表同一套字号与版面——标题 22px、卡片标题 14px、
+   正文 13px、表格 12px、表单标签 12px 灰色、状态用浅色小胶囊、按钮 13px。
+   ========================================================================== */
+body.tool-body main.app-content {
+  font-size: 13px;
+}
+
+body.tool-body main h2 {
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -.01em;
+}
+
+body.tool-body main h4 {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+body.tool-body main h2 + .text-muted.small,
+body.tool-body main .title-line + .text-muted.small,
+body.tool-body main h2 + p.text-muted {
+  margin-top: 2px;
+  font-size: 12.5px;
+}
+
+/* 卡片 */
+body.tool-body main .card-header {
+  padding: 11px 16px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+body.tool-body main .card-body {
+  font-size: 13px;
+}
+
+/* 统计卡片：标签 12px 灰色，数字 20px */
+body.tool-body main .card-body .small.text-muted,
+body.tool-body main .admin-stats .text-muted {
+  font-size: 12px;
+}
+
+body.tool-body main .card-body .fs-5 {
+  font-size: 18px !important;
+  font-weight: 650 !important;
+  font-variant-numeric: tabular-nums;
+}
+
+body.tool-body main .admin-stats h3 {
+  margin-bottom: 2px;
+  font-size: 22px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 表单 */
+body.tool-body main .form-label,
+body.tool-body main label.small {
+  margin-bottom: 4px;
+  color: var(--g-ink-3);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+body.tool-body main .form-control,
+body.tool-body main .form-select {
+  font-size: 13px;
+}
+
+body.tool-body main .form-control-sm,
+body.tool-body main .form-select-sm {
+  font-size: 12.5px;
+}
+
+body.tool-body main .form-text {
+  font-size: 12px;
+}
+
+/* 按钮 */
+body.tool-body main .btn {
+  font-size: 13px;
+}
+
+body.tool-body main .btn-sm {
+  font-size: 12px;
+}
+
+body.tool-body main .card-body > .btn:not(.btn-sm) {
+  padding: 6px 18px;
+}
+
+/* 表格：12px、表头灰色小字、细横线、无斑马纹 */
+body.tool-body main .table {
+  --bs-table-striped-bg: transparent;
+  font-size: 12px;
+}
+
+body.tool-body main .table > :not(caption) > tr > * {
+  padding: 8px 12px;
+  line-height: 18px;
+  border-color: rgba(60, 60, 67, .08);
+  vertical-align: middle;
+}
+
+body.tool-body main .table > thead > tr > th {
+  background: rgba(247, 248, 250, .9);
+  color: var(--g-ink-3);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+body.tool-body main .table td.text-end {
+  font-variant-numeric: tabular-nums;
+}
+
+body.tool-body main .table code {
+  color: var(--g-ink-2);
+  font-size: 12px;
+}
+
+/* 状态徽章：浅色小胶囊（和审核列表同色系） */
+body.tool-body main .badge {
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+body.tool-body main .badge.bg-primary { background: rgba(47, 111, 176, .1) !important; color: #2f5f8f; }
+body.tool-body main .badge.bg-success { background: rgba(47, 138, 91, .12) !important; color: #2f6b4f; }
+body.tool-body main .badge.bg-danger { background: rgba(201, 134, 43, .13) !important; color: #8a5a12; }
+body.tool-body main .badge.bg-warning { background: rgba(201, 134, 43, .13) !important; color: #8a5a12; }
+body.tool-body main .badge.bg-secondary,
+body.tool-body main .badge.bg-dark,
+body.tool-body main .badge.bg-info { background: rgba(60, 60, 67, .07) !important; color: var(--g-ink-3); }
+
+/* 提示条 */
+body.tool-body main .alert {
+  font-size: 13px;
+}
+
+/* ==========================================================================
+   费用类别列：改为窄竖条（集团汇总 / 审核详情 / 填报单统一）
+   - 列宽约 44px（原 96–110px），把空间还给数据列；
+   - 类别名竖排、逐字直立，贴在本组顶部，往下滚时跟着走（沿用原来的 sticky 位置）；
+   - 竖条左侧一条细色线标出这一组的范围，像书页边的分节标记；
+   - 表头「费用类别」同样竖排，和下面对齐。
+   ========================================================================== */
+main .summary-table.summary-table thead tr:first-child > :nth-child(1),
+main .summary-table.summary-table .category-cell {
+  width: 44px;
+  min-width: 44px;
+  max-width: 44px;
+}
+
+main .summary-table.summary-table thead tr:first-child > :nth-child(2),
+main .summary-table.summary-table tbody td.text-center.text-muted {
+  left: 44px;
+}
+
+main .summary-table.summary-table thead tr:first-child > :nth-child(3),
+main .summary-table.summary-table tbody td.text-nowrap {
+  left: 96px;
+}
+
+main .report-lines.report-lines > thead > tr > th:first-child,
+main .report-lines.report-lines .category-cell {
+  width: 44px !important;
+  min-width: 44px;
+  max-width: 44px;
+}
+
+/* 填报单列宽是百分比（固定布局），类别列省下的宽度交给「预算科目」列，否则会被分回类别列 */
+.sheet-page .sheet-table colgroup > col:first-child {
+  width: 44px !important;
+}
+
+.sheet-page .sheet-table colgroup > col:nth-child(3) {
+  width: calc(29% - 44px) !important;
+}
+
+/* 竖条本身 */
+main .summary-table.summary-table .category-cell,
+main .report-lines.report-lines .category-cell,
+.sheet-page .sheet-table .cat-cell.cat-cell {
+  padding: 0 !important;
+  text-align: center;
+  box-shadow: inset 2px 0 0 rgba(71, 102, 133, .32);
+}
+
+/* 竖排类别名 */
+main .summary-table.summary-table .category-cell .cat-label,
+main .report-lines.report-lines .category-cell .cat-label,
+.sheet-page .sheet-table .cat-cell .cat-label {
+  width: 100%;
+  padding: 14px 0;
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  color: var(--g-mist-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: .28em;
+  line-height: 44px;
+  white-space: nowrap;
+}
+
+/* 表头「费用类别」也竖排 */
+main .summary-table.summary-table thead tr:first-child > :nth-child(1),
+main .report-lines.report-lines > thead > tr > th:first-child,
+.sheet-page .sheet-table thead tr > th:first-child {
+  padding: 6px 0 !important;
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  letter-spacing: .12em;
+  line-height: 44px;
+  text-align: center;
+  vertical-align: middle;
+}
+
+/* 审核详情表头：短标题不换行（类别列变窄后，「序号」曾被挤成两行） */
+main .report-lines.report-lines > thead > tr > th:not(:first-child) {
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   决算明细：一屏放下——标题收小、筛选条和统计卡片收紧，表格高度由脚本铺到窗口底部
+   （下方留出分页条），页面本身不再滚动，只在表格里滚；表头和合计行固定。
+   ========================================================================== */
+body.detail-body .footer {
+  display: none;
+}
+
+body.detail-body main h2 {
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -.01em;
+}
+
+body.detail-body main h2 + .text-muted.small,
+body.detail-body main .title-line + .text-muted.small {
+  font-size: 12.5px;
+}
+
+body.detail-body main > .mb-3,
+body.detail-body main > .card.mb-3,
+body.detail-body main > .row.mb-3 {
+  margin-bottom: 10px !important;
+}
+
+/* 筛选条 */
+body.detail-body main .card-body.py-2 {
+  padding: 8px 14px !important;
+}
+
+body.detail-body main form .form-label,
+body.detail-body main form label {
+  margin-bottom: 3px;
+  color: var(--g-ink-3);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+body.detail-body main form .form-select,
+body.detail-body main form .form-control {
+  font-size: 12.5px;
+}
+
+/* 统计卡片：标签 12px，数字 18px */
+body.detail-body main .row .card-body .small {
+  font-size: 12px;
+}
+
+body.detail-body main .row .card-body .fs-5 {
+  font-size: 18px !important;
+  font-weight: 650 !important;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 表格：高度交给脚本，不再用固定的 70vh */
+body.detail-body main .detail-scroll.detail-scroll {
+  max-height: none;
+  height: 60vh;
+  margin-bottom: 8px;
+}
+
+body.detail-body main .detail-scroll + nav {
+  font-size: 12px;
 }

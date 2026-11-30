@@ -1,6 +1,7 @@
 @model ActualImportPreviewViewModel
 @{
     ViewData["Title"] = "决算导入预览";
+    ViewData["BodyClass"] = "tool-body"; // 导出、管理、导入类页面共用一套字号与版面（polish.css body.tool-body）
 }
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h2 class="mb-0">决算导入预览</h2>
@@ -100,6 +101,5 @@
         {
             <button type="submit" class="btn btn-primary" onclick="return confirm('确认写入预览中的有效行并刷新草稿、已打回单据？');">确认导入</button>
         }
-        <span class="text-muted small ms-2">失败行不会写入，错误已列出。</span>
     </form>
 }

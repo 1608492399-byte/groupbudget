@@ -1,32 +1,26 @@
 @model IEnumerable<BatchListItem>
 @{
     ViewData["Title"] = "批次与基准数据";
+    ViewData["BodyClass"] = "tool-body"; // 导出、管理、导入类页面共用一套字号与版面（polish.css body.tool-body）
 }
 <h2 class="mb-3">批次与基准数据</h2>
-<div class="mb-3">
-    <a class="btn btn-outline-primary" asp-controller="Analytics" asp-action="Index">执行分析</a>
-    <a class="btn btn-outline-primary" asp-action="OrganizationBindings">账号与部门绑定</a>
+<div class="mb-3 admin-links">
+    <a class="btn btn-outline-secondary" asp-controller="Analytics" asp-action="Index">执行分析</a>
+    <a class="btn btn-outline-secondary" asp-action="OrganizationBindings">账号与部门绑定</a>
     <a class="btn btn-outline-secondary" asp-action="Accounts">演示账号</a>
-    <a class="btn btn-outline-success" asp-controller="ActualImport" asp-action="Index">决算导入</a>
-    <a class="btn btn-outline-dark" asp-action="SubjectScopes">科目部门范围</a>
-    <form asp-action="RepairHistoricalLines" method="post" class="d-inline"
-          onsubmit="return confirm('仅修正草稿和已打回单据；已提交、审核通过单据不会修改。确认继续？');">
-        <button type="submit" class="btn btn-warning">修正历史明细</button>
-    </form>
+    <a class="btn btn-outline-secondary" asp-controller="ActualImport" asp-action="Index">决算导入</a>
+    <a class="btn btn-outline-secondary" asp-action="SubjectScopes">科目部门范围</a>
 </div>
-@if (TempData["Message"] is string message)
-{
-    <div class="alert alert-info">@message</div>
-}
+@* 操作结果提示由页面框架（_Layout）统一显示；这里原来又显示了一次，导致同一条提示出现两遍 *@
 
-<div class="row g-3 mb-4">
+<div class="row g-3 mb-4 admin-stats">
     <div class="col-md-4"><div class="card text-center"><div class="card-body"><h3>@Model.Count()</h3><div class="text-muted">批次</div></div></div></div>
     <div class="col-md-4"><div class="card text-center"><div class="card-body"><h3>@ViewBag.SubjectCount</h3><div class="text-muted">预算科目</div></div></div></div>
     <div class="col-md-4"><div class="card text-center"><div class="card-body"><h3>@ViewBag.TotalForms</h3><div class="text-muted">填报单</div></div></div></div>
 </div>
 
 <div class="card mb-4">
-    <div class="card-header fw-bold">新建批次（一年只报一次）</div>
+    <div class="card-header fw-bold">新建批次</div>
     <div class="card-body">
         <form asp-action="CreateBatch" method="post" class="row g-2 align-items-end">
             <div class="col-md-5">
@@ -39,18 +33,35 @@
             </div>
             <div class="col-md-2">
                 <label class="form-label">偏差阈值</label>
-                <input name="deviationThreshold" type="number" step="0.01" min="0" max="1" class="form-control" value="0.20" required />
+                <input name="deviationThreshold" type="number" step="0.01" min="0" max="1" class="form-control" value="0.30" required />
             </div>
             <div class="col-md-3">
                 <button type="submit" class="btn btn-primary w-100">创建批次</button>
             </div>
-            <div class="col-12"><div class="form-text">阈值 0.20 表示 20%。基准年自动取编制年度 − 1。</div></div>
+            <div class="col-12">
+                <details class="info-tip" data-popover>
+                    <summary title="点开查看"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7.6" /><path d="M10 9.2v4.6" /><path d="M10 6.3v.2" /></svg><span>填写说明</span></summary>
+                    <div class="info-tip-card">
+                        <p>一年只报一次，基准年自动取编制年度 − 1。</p>
+                        <p>偏差阈值 0.30 表示 30%：较上年决算增减超过这个比例的科目必须填写原因。建好后也可以在批次列表里修改。</p>
+                    </div>
+                </details>
+            </div>
         </form>
     </div>
 </div>
 
-<h4 class="mb-2">批次列表</h4>
-<table class="table table-bordered align-middle">
+<div class="title-line mb-2">
+    <h4 class="mb-0">批次列表</h4>
+    <details class="info-tip" data-popover>
+        <summary aria-label="说明" title="说明"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7.6" /><path d="M10 9.2v4.6" /><path d="M10 6.3v.2" /></svg></summary>
+        <div class="info-tip-card">
+            <p>下发时冻结当前版本基准做快照并锁定；下发后再改基准会生成新版本并留痕，需重新下发才生效，已提交单据不受影响。</p>
+            <p>未下发时部门看不到任何数据。</p>
+        </div>
+    </details>
+</div>
+<table class="table table-bordered align-middle batch-table">
     <thead class="table-light">
         <tr>
             <th>批次</th>
@@ -71,39 +82,109 @@
             <td>@b.PlanYear <span class="text-muted">/ 基准 @b.BaselineYear</span></td>
             <td><span class="badge @(b.Status == BatchStatus.Published ? "bg-primary" : b.Status == BatchStatus.Draft ? "bg-secondary" : "bg-dark")">@b.Status</span></td>
             <td>V@(b.CurrentBaselineVersion)</td>
-            <td>@b.DeviationThreshold.ToString("P0")</td>
+            <td>
+                @if (b.Status != BatchStatus.Archived)
+                {
+                    @* 偏差阈值可随时调整（只影响之后的保存 / 提交校验）；按百分比填写更直观 *@
+                    @* 改阈值随时可以改回，所以不再弹确认框；影响范围写在提示里 *@
+                    <form asp-action="UpdateThreshold" method="post" class="threshold-form"
+                          title="改了立即生效，之后的提交按新阈值检查；已提交的单据不受影响。随时可以改回。">
+                        <input type="hidden" name="batchId" value="@b.Id" />
+                        <input name="percent" type="number" min="1" max="100" step="1" required
+                               value="@((int)Math.Round(b.DeviationThreshold * 100))"
+                               class="form-control form-control-sm" aria-label="偏差阈值（百分比）" />
+                        <span class="threshold-unit">%</span>
+                        <button type="submit" class="btn btn-sm btn-outline-secondary">修改</button>
+                    </form>
+                }
+                else
+                {
+                    @b.DeviationThreshold.ToString("P0")
+                }
+            </td>
             <td>@b.FormCount / @b.SubmittedCount</td>
             <td>@(b.PublishedAt?.ToString("yyyy-MM-dd HH:mm") ?? "—")</td>
             <td>
                 <a class="btn btn-sm btn-outline-primary" asp-action="Baseline" asp-route-batchId="@b.Id">录入 / 查看基准</a>
+                @* 下发 / 截止 / 归档会影响全部部门：点按钮先展开后果说明，再点写明动作的按钮执行（不用系统弹窗） *@
                 @if (b.Status != BatchStatus.Archived)
                 {
-                    <form asp-action="Publish" method="post" class="d-inline">
-                        <input type="hidden" name="batchId" value="@b.Id" />
-                        <button type="submit" class="btn btn-sm btn-success" onclick="return confirm('下发后将冻结基准数据快照并开放填报，确认？');">下发</button>
-                    </form>
+                    <details class="op-confirm" data-popover>
+                        <summary class="btn btn-sm btn-success">@(b.Status == BatchStatus.Draft ? "下发" : "重新下发")</summary>
+                        <div class="op-confirm-card" role="group" aria-label="下发批次">
+                            <b>下发「@b.Name」</b>
+                            <ul>
+                                <li>冻结当前基准 V@(b.CurrentBaselineVersion) 作为快照，向各部门开放填报；还没有单据的部门自动生成草稿。</li>
+                                <li>之后再改基准会生成新版本，需要再次下发才生效。</li>
+                                <li>已提交、已通过的单据不受影响。</li>
+                            </ul>
+                            <form asp-action="Publish" method="post">
+                                <input type="hidden" name="batchId" value="@b.Id" />
+                                <button type="submit" class="btn btn-sm btn-success">下发这个批次</button>
+                            </form>
+                        </div>
+                    </details>
                 }
                 @if (b.Status == BatchStatus.Published)
                 {
-                    <form asp-action="ChangeStatus" method="post" class="d-inline">
-                        <input type="hidden" name="batchId" value="@b.Id" />
-                        <input type="hidden" name="status" value="@BatchStatus.Closed" />
-                        <button type="submit" class="btn btn-sm btn-outline-dark">截止</button>
-                    </form>
+                    <details class="op-confirm" data-popover>
+                        <summary class="btn btn-sm btn-outline-dark">截止</summary>
+                        <div class="op-confirm-card" role="group" aria-label="截止填报">
+                            <b>截止「@b.Name」的填报</b>
+                            <ul>
+                                <li>所有部门立即不能再保存、提交或撤回；还没提交的部门停在当前状态。</li>
+                                <li>集团仍可审核已提交的单据。</li>
+                                <li>需要时可以再次「下发」重新开放。</li>
+                            </ul>
+                            <form asp-action="ChangeStatus" method="post">
+                                <input type="hidden" name="batchId" value="@b.Id" />
+                                <input type="hidden" name="status" value="@BatchStatus.Closed" />
+                                <button type="submit" class="btn btn-sm btn-dark">截止填报</button>
+                            </form>
+                        </div>
+                    </details>
                 }
                 @if (b.Status == BatchStatus.Closed)
                 {
-                    <form asp-action="ChangeStatus" method="post" class="d-inline">
-                        <input type="hidden" name="batchId" value="@b.Id" />
-                        <input type="hidden" name="status" value="@BatchStatus.Archived" />
-                        <button type="submit" class="btn btn-sm btn-outline-dark">归档</button>
-                    </form>
+                    <details class="op-confirm is-irreversible" data-popover>
+                        <summary class="btn btn-sm btn-outline-dark">归档</summary>
+                        <div class="op-confirm-card" role="group" aria-label="归档批次">
+                            <b>归档「@b.Name」</b>
+                            <ul>
+                                <li>归档后批次只读：不能再下发、截止或修改阈值。</li>
+                                <li><strong>这一步不能撤销。</strong></li>
+                            </ul>
+                            <form asp-action="ChangeStatus" method="post">
+                                <input type="hidden" name="batchId" value="@b.Id" />
+                                <input type="hidden" name="status" value="@BatchStatus.Archived" />
+                                <button type="submit" class="btn btn-sm btn-danger">归档，不再修改</button>
+                            </form>
+                        </div>
+                    </details>
                 }
             </td>
         </tr>
     }
     </tbody>
 </table>
-<div class="alert alert-light border small">
-    <strong>下发规则：</strong>下发时冻结当前版本基准做快照并锁定；下发后管理员再改基准会生成新版本并留痕，需重新下发才生效，<strong>已提交单据不受影响</strong>。未下发时部门看不到任何数据。
-</div>
+
+@* 批量修改数据的维护操作放在页面最下方，和日常入口分开；点开先看说明再执行 *@
+<section class="danger-zone" aria-labelledby="dangerZoneTitle">
+    <h4 id="dangerZoneTitle">影响全部部门的维护操作</h4>
+    <div class="danger-zone-item">
+        <b>修正历史明细</b>
+        <details class="op-confirm" data-popover>
+            <summary class="btn btn-sm btn-outline-danger">修正历史明细…</summary>
+            <div class="op-confirm-card is-right" role="group" aria-label="修正历史明细">
+                <b>修正历史明细</b>
+                <ul>
+                    <li>不适用于该部门的科目行会被删除；已填过金额的，删除前把金额记入操作日志。</li>
+                    <li>只处理草稿和已打回的单据；已提交、审核通过的单据不受影响。</li>
+                </ul>
+                <form asp-action="RepairHistoricalLines" method="post">
+                    <button type="submit" class="btn btn-sm btn-danger admin-repair">开始修正</button>
+                </form>
+            </div>
+        </details>
+    </div>
+</section>

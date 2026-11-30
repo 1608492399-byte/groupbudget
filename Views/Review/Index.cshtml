@@ -6,13 +6,17 @@
     var batches = ViewBag.Batches as List<BudgetBatch> ?? new List<BudgetBatch>();
     var currentBatchId = ViewBag.CurrentBatchId is int batchId ? batchId : 0;
 }
-<h2 class="mb-3">集团审核</h2>
-<div class="btn-group mb-3">
+<div class="list-head">
+<h2>集团审核</h2>
+<div class="list-tools">
+<div class="seg" role="group" aria-label="按状态筛选">
     <a class="btn btn-sm @(string.IsNullOrEmpty(current) ? "btn-primary" : "btn-outline-primary")" asp-action="Index">全部</a>
     <a class="btn btn-sm @(current == FormStatus.Submitted ? "btn-primary" : "btn-outline-primary")" asp-action="Index" asp-route-status="@FormStatus.Submitted">待审核</a>
     <a class="btn btn-sm @(current == FormStatus.Approved ? "btn-primary" : "btn-outline-primary")" asp-action="Index" asp-route-status="@FormStatus.Approved">已通过</a>
     <a class="btn btn-sm @(current == FormStatus.Returned ? "btn-primary" : "btn-outline-primary")" asp-action="Index" asp-route-status="@FormStatus.Returned">已打回</a>
-    <form asp-controller="Export" asp-action="All" method="get" class="d-inline-flex align-items-center gap-2 ms-2">
+</div>
+<div class="list-export">
+    <form asp-controller="Export" asp-action="All" method="get" class="d-inline-flex align-items-center gap-2">
         <select name="batchId" class="form-select form-select-sm" aria-label="选择导出批次">
             @if (batches.Count == 0)
             {
@@ -25,10 +29,12 @@
         </select>
         <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">按批次导出</button>
     </form>
-    <a class="btn btn-sm btn-outline-secondary ms-2" asp-controller="Export" asp-action="All">导出全部批次 CSV</a>
+    <a class="btn btn-sm btn-outline-secondary" asp-controller="Export" asp-action="All">导出全部批次 CSV</a>
+</div>
+</div>
 </div>
 
-<table class="table table-striped align-middle">
+<table class="table table-striped align-middle review-list">
     <thead>
         <tr>
             <th>部门</th>
@@ -44,7 +50,7 @@
     <tbody>
     @foreach (var item in Model)
     {
-        <tr>
+        <tr class="@(item.Status == FormStatus.Submitted ? "is-pending" : null)">
             <td>@item.Organization.Name</td>
             <td>@item.BudgetBatch.Name</td>
             <td>@item.FormNumber</td>
@@ -55,9 +61,9 @@
                 else { <span class="badge bg-secondary">@item.Status</span> }
             </td>
             <td>V@(item.VersionNumber)</td>
-            <td class="small">@item.SubmittedBy<br />@(item.SubmittedAt?.ToString("yyyy-MM-dd HH:mm") ?? "—")</td>
-            <td class="small">@item.ReviewedBy<br />@(item.ReviewedAt?.ToString("yyyy-MM-dd HH:mm") ?? "—")</td>
-            <td><a class="btn btn-sm btn-outline-primary" asp-action="Details" asp-route-id="@item.Id">查看 / 审核</a></td>
+            <td><span class="who">@item.SubmittedBy</span><span class="when">@(item.SubmittedAt?.ToString("yyyy-MM-dd HH:mm") ?? "—")</span></td>
+            <td><span class="who">@item.ReviewedBy</span><span class="when">@(item.ReviewedAt?.ToString("yyyy-MM-dd HH:mm") ?? "—")</span></td>
+            <td><a class="btn btn-sm @(item.Status == FormStatus.Submitted ? "btn-primary" : "btn-outline-primary")" asp-action="Details" asp-route-id="@item.Id">@(item.Status == FormStatus.Submitted ? "审核" : "查看")</a></td>
         </tr>
     }
     </tbody>

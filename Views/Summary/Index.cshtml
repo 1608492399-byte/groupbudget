@@ -1,27 +1,53 @@
 @model BudgetSummaryViewModel
 @{
     ViewData["Title"] = "集团汇总表";
+    // 工作台式页面：表格占满一屏，页脚不显示（见 polish.css body.summary-body）
+    ViewData["BodyClass"] = "summary-body";
     string F(decimal v) => v == 0m ? "-" : v.ToString("N2");
     string R(decimal? v) => v.HasValue ? v.Value.ToString("P2") : "-";
     var groups = Model.Rows.GroupBy(x => x.Category ?? "其他").ToList();
 }
 
-<div class="d-flex justify-content-between align-items-end mb-2">
-    <div>
-        <h2 class="mb-1">@(Model.PlanYear) 年各部门基本支出、项目支出预算总表</h2>
-        <div class="text-muted small">
-            单位：元 · 批次：@Model.BatchName · 部门列为本部门 @Model.PlanYear 年基本支出预算，项目支出单列；上年决算数为 @Model.BaselineYear 年
+@* 表格工具条：部门列展开 / 收起（只影响显示，导出不受影响）；查看某部门的完整预算表（打开该部门的审核详情页，不在汇总表里重复造表） *@
+<div class="summary-head">
+    <div class="summary-title">
+        <div class="title-line">
+            <h2 class="mb-1">@(Model.PlanYear) 年各部门基本支出、项目支出预算总表</h2>
+            <details class="info-tip" data-popover>
+                <summary aria-label="说明" title="说明"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7.6" /><path d="M10 9.2v4.6" /><path d="M10 6.3v.2" /></svg></summary>
+                <div class="info-tip-card">
+                    <p>部门列为本部门 @Model.PlanYear 年基本支出预算，项目支出单列；上年决算数为 @Model.BaselineYear 年。</p>
+                    <p>0 值显示为「-」；增减 = 小计 − @(Model.BaselineYear) 年决算；增幅 = 增减 ÷ @(Model.BaselineYear) 年决算，分母为 0 时留空。</p>
+                    <p>基本支出与项目支出按明细费用属性分别汇总，小计 = 基本 + 项目。增幅超过本批次偏差阈值的格子加粗标出。</p>
+                </div>
+            </details>
         </div>
+        <div class="text-muted small">单位：元 · 批次：@Model.BatchName</div>
     </div>
-    <form method="get" class="d-flex gap-2 align-items-center">
-        <label class="small text-muted">批次</label>
-        <select name="batchId" class="form-select form-select-sm" onchange="this.form.submit()" style="width:260px">
+    <div class="summary-tools summary-actions">
+    <button type="button" class="btn btn-sm btn-outline-secondary" id="toggleDeptCols" aria-pressed="false">收起部门列</button>
+    <select class="form-select form-select-sm summary-dept-jump" aria-label="查看部门预算表"
+            onchange="if (this.value) { window.location.href = this.value; }">
+        <option value="">查看部门预算表…</option>
+        @foreach (var org in Model.Organizations)
+        {
+            if (Model.FormIdByOrganization.TryGetValue(org.Id, out var formId))
+            {
+                <option value="@Url.Action("Details", "Review", new { id = formId })">@org.Name</option>
+            }
+        }
+    </select>
+    <form method="get" class="d-flex gap-2 align-items-center" data-remember-query="summary">
+            <label class="visually-hidden" for="summaryBatch">批次</label>
+            <select name="batchId" id="summaryBatch" class="form-select form-select-sm" onchange="this.form.submit()" aria-label="批次">
             @foreach (var b in Model.Batches)
             {
                 <option value="@b.Id" selected="@(b.Id == Model.BatchId)">@b.Name（@b.Status）</option>
             }
         </select>
+        <a class="btn btn-sm btn-outline-secondary text-nowrap" asp-controller="Export" asp-action="Index" asp-route-batchId="@Model.BatchId">导出报表</a>
     </form>
+    </div>
 </div>
 
 @if (Model.TotalRow is null)
@@ -31,14 +57,16 @@
 }
 
 <div class="table-responsive summary-scroll">
-    <table class="table table-bordered table-sm align-middle summary-table mb-0">
+    <table class="table table-bordered table-sm align-middle summary-table mb-0"
+           data-threshold="@Model.DeviationThreshold.ToString(System.Globalization.CultureInfo.InvariantCulture)">
         <thead class="text-center">
             <tr>
                 <th rowspan="2" style="width:96px">费用类别</th>
                 <th rowspan="2" style="width:52px">序号</th>
                 <th rowspan="2" style="min-width:150px">预算科目</th>
-                <th colspan="@Model.Organizations.Count">各部门基本支出预算明细（@Model.PlanYear 年）</th>
-                <th colspan="3">@Model.PlanYear 年度预算数汇总</th>
+                <th colspan="@Model.Organizations.Count" class="dept-group">各部门基本支出预算明细（@Model.PlanYear 年）</th>
+                <th colspan="2">@Model.PlanYear 年度预算数</th>
+                <th rowspan="2" style="width:124px">小计</th>
                 <th rowspan="2" style="width:120px">上年决算数<br /><span class="fw-normal">(@Model.BaselineYear 年)</span></th>
                 <th rowspan="2" style="width:120px">较上年决算<br />增减</th>
                 <th rowspan="2" style="width:100px">较上年决算<br />增幅</th>
@@ -46,11 +74,10 @@
             <tr>
                 @foreach (var org in Model.Organizations)
                 {
-                    <th style="min-width:96px">@org.Name</th>
+                    <th style="min-width:96px" class="dept-col">@org.Name</th>
                 }
                 <th style="width:110px">基本支出</th>
                 <th style="width:110px">项目支出</th>
-                <th style="width:110px">小计</th>
             </tr>
         </thead>
         <tbody>
@@ -69,14 +96,14 @@
                     <tr>
                         @if (r == 0)
                         {
-                            <td rowspan="@rows.Count" class="category-cell">@group.Key</td>
+                            <td rowspan="@rows.Count" class="category-cell"><span class="cat-label">@group.Key</span></td>
                         }
                         <td class="text-center text-muted">@(row.Sequence).</td>
                         <td class="text-nowrap">@row.SubjectName</td>
                         @foreach (var org in Model.Organizations)
                         {
                             var basic = row.BasicByOrganization.TryGetValue(org.Id, out var b) ? b : 0m;
-                            <td class="text-end">@F(basic)</td>
+                            <td class="text-end dept-col">@F(basic)</td>
                         }
                         <td class="text-end">@F(row.BasicTotal)</td>
                         <td class="text-end">@F(row.ProjectTotal)</td>
@@ -103,7 +130,7 @@
                     @foreach (var org in Model.Organizations)
                     {
                         var basic = rows.Sum(x => x.BasicByOrganization.TryGetValue(org.Id, out var b) ? b : 0m);
-                        <td class="text-end">@F(basic)</td>
+                        <td class="text-end dept-col">@F(basic)</td>
                     }
                     <td class="text-end">@F(sumBasic)</td>
                     <td class="text-end">@F(sumProject)</td>
@@ -120,7 +147,7 @@
                 @foreach (var org in Model.Organizations)
                 {
                     var basic = Model.TotalRow.BasicByOrganization.TryGetValue(org.Id, out var b) ? b : 0m;
-                    <td class="text-end">@F(basic)</td>
+                    <td class="text-end dept-col">@F(basic)</td>
                 }
                 <td class="text-end">@F(Model.TotalRow.BasicTotal)</td>
                 <td class="text-end">@F(Model.TotalRow.ProjectTotal)</td>
@@ -133,10 +160,95 @@
     </table>
 </div>
 
-<div class="text-muted small mt-2">
-    说明：0 值显示为「-」；增减 = 小计 − @(Model.BaselineYear) 年决算；增幅 = 增减 ÷ @(Model.BaselineYear) 年决算，分母为 0 时留空；
-    基本支出与项目支出按明细费用属性分别汇总，小计 = 基本 + 项目。
-</div>
+
+<script>
+    (() => {
+        // 部门列展开 / 收起，选择记在本机
+        const KEY = 'gb.summary.depts';
+        const table = document.querySelector('.summary-table');
+        const btn = document.getElementById('toggleDeptCols');
+        if (!table || !btn) return;
+        const apply = (collapsed) => {
+            table.classList.toggle('depts-collapsed', collapsed);
+            btn.textContent = collapsed ? '展开部门列' : '收起部门列';
+            btn.setAttribute('aria-pressed', String(collapsed));
+        };
+        let collapsed = false;
+        try { collapsed = localStorage.getItem(KEY) === 'collapsed'; } catch (e) { }
+        apply(collapsed);
+        btn.addEventListener('click', () => {
+            collapsed = !collapsed;
+            apply(collapsed);
+            try { localStorage.setItem(KEY, collapsed ? 'collapsed' : 'expanded'); } catch (e) { }
+        });
+    })();
+</script>
+
+<script>
+    (() => {
+        // 增幅列：格子里画一条与幅度成比例的细条（增加暖色、减少绿色，100% 封顶），
+        // 超过本批次偏差阈值的数字加粗标出——一眼看出哪些科目变化大，数字本身不变。
+        const table = document.querySelector('.summary-table[data-threshold]');
+        if (!table) return;
+        const threshold = parseFloat(table.getAttribute('data-threshold')) || 0;
+        table.querySelectorAll('tr > td:last-child').forEach((td) => {
+            const m = td.textContent.trim().replace(/,/g, '').match(/^(-?\d+(?:\.\d+)?)%$/);
+            if (!m) return;
+            const r = parseFloat(m[1]) / 100;
+            td.classList.add('rate-cell', r > 0 ? 'is-up' : (r < 0 ? 'is-down' : 'is-flat'));
+            td.style.setProperty('--rate-bar', Math.min(Math.abs(r), 1) * 100 + '%');
+            if (threshold > 0 && Math.abs(r) > threshold) {
+                td.classList.add('is-over');
+                td.title = '变化幅度超过本批次偏差阈值 ' + Math.round(threshold * 100) + '%';
+            }
+        });
+    })();
+</script>
+
+<script>
+    (() => {
+        // 集团汇总大表：一屏一个滚动区、0 值淡化、十字参照（悬停时高亮所在行和列）
+        const scroller = document.querySelector('.summary-scroll');
+        const table = document.querySelector('.summary-table');
+        if (!scroller || !table) return;
+
+        // 表格占满窗口剩余高度，页面本身不再滚动，只在表格里滚（表头、左三列、右侧合计列、合计行都固定）
+        const fit = () => {
+            const top = scroller.getBoundingClientRect().top;
+            scroller.style.height = Math.max(320, Math.floor(window.innerHeight - top - 20)) + 'px';
+        };
+        fit();
+        window.addEventListener('resize', fit);
+        window.addEventListener('load', fit);
+
+        // 0 值（显示为「-」）淡化成浅灰，让有数的格子跳出来；数字本身不变
+        table.querySelectorAll('tbody td, tfoot td').forEach((td) => {
+            if (td.textContent.trim() === '-') td.classList.add('is-zero');
+        });
+
+        // 十字参照：右起后 18 列（12 个部门 + 6 列汇总）在每一行里的位置一致，按「从右数第几格」找同一列
+        const head1 = table.querySelector('thead tr:first-child');
+        const head2 = table.querySelector('thead tr:nth-child(2)');
+        let lit = [];
+        const clear = () => { lit.forEach((el) => el.classList.remove('col-hover')); lit = []; };
+        table.addEventListener('mouseover', (e) => {
+            const cell = e.target.closest('tbody td, tfoot td');
+            if (!cell) return;
+            let k = 0;
+            for (let n = cell.nextElementSibling; n; n = n.nextElementSibling) k++;
+            clear();
+            if (cell.hasAttribute('colspan') || cell.classList.contains('category-cell') || k > 17) return;
+            const nth = ':nth-last-child(' + (k + 1) + ')';
+            lit = Array.from(table.querySelectorAll('tbody > tr > td' + nth + ', tfoot > tr > td' + nth))
+                .filter((td) => !td.hasAttribute('colspan') && !td.classList.contains('category-cell'));
+            const th = k <= 3 ? head1 && head1.querySelector('th:nth-last-child(' + (k + 1) + ')')
+                              : head2 && head2.querySelector('th:nth-last-child(' + (k - 3) + ')');
+            if (th) lit.push(th);
+            lit.forEach((el) => el.classList.add('col-hover'));
+        });
+        table.addEventListener('mouseleave', clear);
+    })();
+</script>
 
 <style>
     .summary-scroll {

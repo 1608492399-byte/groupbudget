@@ -47,7 +47,7 @@ public class AdminController : AppControllerBase
         if (string.IsNullOrWhiteSpace(name) || planYear < 2000 || planYear > 2100 ||
             deviationThreshold < 0 || deviationThreshold > 1)
         {
-            TempData["Error"] = "批次名称、编制年度或偏差阈值不合法（阈值请填 0~1，例如 0.2 表示 20%）。";
+            TempData["Error"] = "批次名称、编制年度或偏差阈值不合法（阈值请填 0~1，例如 0.3 表示 30%）。";
             return RedirectToAction(nameof(Index));
         }
 
@@ -89,6 +89,38 @@ public class AdminController : AppControllerBase
         await Db.SaveChangesAsync();
 
         TempData["Message"] = "批次已创建，请先录入各部门 2026 基准数据，再点「下发」。";
+        return RedirectToAction(nameof(Index));
+    }
+
+    /// <summary>
+    /// 修改批次的偏差阈值（按百分比填写，1~100）。只影响之后的保存 / 提交校验，已提交、已通过的单据不受影响。
+    /// 已归档批次不允许修改。
+    /// </summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> UpdateThreshold(int batchId, decimal percent)
+    {
+        var batch = await Db.BudgetBatches.FindAsync(batchId);
+        if (batch is null) return NotFound();
+
+        if (batch.Status == BatchStatus.Archived)
+        {
+            TempData["Error"] = "批次已归档，不能再修改偏差阈值。";
+            return RedirectToAction(nameof(Index));
+        }
+
+        if (percent < 1m || percent > 100m || decimal.Round(percent, 0) != percent)
+        {
+            TempData["Error"] = "偏差阈值请填写 1~100 之间的整数（例如 30 表示 30%）。";
+            return RedirectToAction(nameof(Index));
+        }
+
+        var old = batch.DeviationThreshold;
+        batch.DeviationThreshold = percent / 100m;
+        WriteLog("修改偏差阈值", batch.Name, $"{old:P0} → {batch.DeviationThreshold:P0}");
+        await Db.SaveChangesAsync();
+
+        TempData["Message"] = $"「{batch.Name}」的偏差阈值已改为 {batch.DeviationThreshold:P0}。";
         return RedirectToAction(nameof(Index));
     }
 

@@ -189,6 +189,40 @@ public class AnalyticsController : AppControllerBase
             .ThenByDescending(s => s.Budget)
             .ToList();
 
+        // —— 按部门的预算科目对照（供页面右上角切换部门）——
+        // 部门口径与上面的部门表一致：预算、决算都取基准表（人员费用已归口人事部），2027 预算取填报数
+        foreach (var org in visibleOrganizations)
+        {
+            var table = new DepartmentSubjectTable { Id = org.Id, Name = org.Name };
+            foreach (var subject in subjects)
+            {
+                var orgBaselines = baselines.Where(b => b.OrganizationId == org.Id && b.SubjectId == subject.Id).ToList();
+                var budget = orgBaselines.Sum(b => b.BudgetBaseline + b.BudgetBaselineProject);
+                var actual = orgBaselines.Sum(b => b.ActualBaseline + b.ActualBaselineProject);
+                var plan = plans.Where(p => p.OrganizationId == org.Id && p.SubjectId == subject.Id).Sum(p => p.Budget2027);
+
+                if (budget == 0m && actual == 0m && plan == 0m) continue;
+
+                table.Rows.Add(new ExecutionRow
+                {
+                    Name = subject.Name,
+                    Note = subject.Category,
+                    Remark = SubjectRemarks.Get(subject.Name),
+                    Budget = budget,
+                    Actual = actual,
+                    Plan = plan,
+                    ExecRate = ExecutionAnalysisViewModel.Ratio(actual, budget)
+                });
+            }
+
+            if (table.Rows.Count == 0) continue;
+            table.Rows = table.Rows
+                .OrderByDescending(s => s.Actual)
+                .ThenByDescending(s => s.Budget)
+                .ToList();
+            vm.SubjectsByDepartment.Add(table);
+        }
+
         // —— 饼图：2026 决算按预算科目构成，占比过小的并入「其他」 ——
         const int PieCoreCount = 7;
         var pieSource = vm.Subjects.Where(s => s.Actual > 0m).OrderByDescending(s => s.Actual).ToList();

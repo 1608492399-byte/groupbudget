@@ -7,21 +7,57 @@
     var subjectNames = ViewBag.SubjectNames as Dictionary<int, string> ?? new Dictionary<int, string>();
     // 展示按时间倒序（最新在前），但「上一版」必须按版本号升序找
     var versionsAsc = versions.OrderBy(x => x.VersionNumber).ThenBy(x => x.Id).ToList();
+    // 审核操作栏：如果之前被打回过，取最近一次打回，提示审核员核对本次改动（纯展示）
+    var lastReturn = versionsAsc.LastOrDefault(x => x.Action == "打回");
+    // 部门切换条：同一批次所有部门的单据，审核员不用退回列表就能切换
+    var siblings = ViewBag.Siblings as List<ReviewSibling> ?? new List<ReviewSibling>();
+    var siblingIndex = siblings.FindIndex(x => x.Id == Model.FilingFormId);
+    var nextPending = siblings.Skip(siblingIndex + 1).Concat(siblings.Take(Math.Max(siblingIndex, 0)))
+        .FirstOrDefault(x => x.Id != Model.FilingFormId && x.Status == FormStatus.Submitted);
+    Func<string, string> SwitchClass = status => status switch
+    {
+        FormStatus.Submitted => "is-pending",
+        FormStatus.Approved => "is-approved",
+        FormStatus.Returned => "is-returned",
+        _ => "is-draft"
+    };
 }
 <div class="d-flex justify-content-between align-items-center mb-3">
     <div>
         <h2 class="mb-1">审核填报单</h2>
-        <div class="text-muted small">@Model.BatchName · @Model.OrganizationName · @Model.FormNumber · V@(Model.VersionNumber)</div>
+        <div class="text-muted small">@Model.BatchName · @Model.OrganizationName · @Model.FormNumber · V@(Model.VersionNumber) · <strong>@Model.Status</strong></div>
     </div>
     <div>
         <a class="btn btn-outline-primary" asp-controller="Version" asp-action="Compare" asp-route-formId="@Model.FilingFormId">版本对比</a>
         <a class="btn btn-outline-secondary" asp-action="Index">返回列表</a>
+        @if (nextPending is not null)
+        {
+            <a class="btn btn-primary" asp-action="Details" asp-route-id="@nextPending.Id" title="跳到下一份「已提交」待审核的单据">下一份待审：@nextPending.OrganizationName</a>
+        }
     </div>
 </div>
 
-<div class="alert alert-secondary py-2">
-    当前状态：<strong>@Model.Status</strong>。审核员可查看全部部门数据，但<strong>不能修改任何金额</strong>；金额修改接口对审核角色不开放。
-</div>
+@if (siblings.Count > 1)
+{
+    @* 部门切换条：每个部门一个小标签，颜色表示状态；当前部门高亮。点一下直接切换，不用回列表 *@
+    <nav class="review-switch" aria-label="切换部门">
+        <span class="review-switch-sum">
+            待审 <b>@siblings.Count(x => x.Status == FormStatus.Submitted)</b>
+            · 已通过 <b>@siblings.Count(x => x.Status == FormStatus.Approved)</b>
+            · 已打回 <b>@siblings.Count(x => x.Status == FormStatus.Returned)</b>
+            · 未提交 <b>@siblings.Count(x => x.Status == FormStatus.Draft)</b>
+        </span>
+        <div class="review-switch-list">
+            @foreach (var s in siblings)
+            {
+                <a class="review-switch-item @SwitchClass(s.Status)@(s.Id == Model.FilingFormId ? " is-current" : "")"
+                   asp-action="Details" asp-route-id="@s.Id"
+                   aria-current="@(s.Id == Model.FilingFormId ? "page" : null)"
+                   title="@(s.OrganizationName + "：" + s.Status)">@s.OrganizationName</a>
+            }
+        </div>
+    </nav>
+}
 
 <div class="table-responsive">
     @await Html.PartialAsync("_ReportLines", Model)
@@ -29,23 +65,39 @@
 
 @if (Model.Status == FormStatus.Submitted)
 {
-    <div class="card mt-4" style="max-width:640px">
-        <div class="card-header fw-bold">审核结论</div>
-        <div class="card-body">
-            <form asp-action="Approve" asp-route-id="@Model.FilingFormId" method="post" class="d-inline">
-                <button type="submit" class="btn btn-success" onclick="return confirm('通过后单据将永久锁定，确认？');">审核通过</button>
-            </form>
-            <form asp-action="Return" asp-route-id="@Model.FilingFormId" method="post" class="mt-3">
-                <label class="form-label">打回意见（<strong class="text-danger">必填</strong>）</label>
-                <textarea name="comments" class="form-control mb-2" rows="3" placeholder="请写明需要修改的科目和原因"></textarea>
-                <button type="submit" class="btn btn-danger">打回修改</button>
-            </form>
+    @* 审核操作栏：吸附在窗口底部，看表时随时可以通过或打回 *@
+    <section class="review-bar" aria-label="审核结论">
+        <div class="review-bar-note">
+            @if (lastReturn is not null)
+            {
+                <span class="review-bar-tag">重新提交</span>
+                <span class="review-bar-text" title="@lastReturn.Comments">
+                    上次打回（V@(lastReturn.VersionNumber)）：@(lastReturn.Comments ?? "—")
+                </span>
+                <a class="review-bar-link"
+                   asp-controller="Version" asp-action="Compare"
+                   asp-route-formId="@Model.FilingFormId"
+                   asp-route-from="@lastReturn.VersionNumber" asp-route-to="@Model.VersionNumber">查看本次改动</a>
+            }
+            else
+            {
+                <span class="review-bar-tag is-first">首次提交</span>
+            }
         </div>
-    </div>
+        @* 通过 / 打回不再弹确认框：点了之后有 5 秒可以撤销（js/site.js 的 data-undo） *@
+        <form asp-action="Return" asp-route-id="@Model.FilingFormId" method="post" class="review-bar-return" data-undo="打回修改">
+            <label class="visually-hidden" for="reviewComments">打回意见（必填）</label>
+            <textarea id="reviewComments" name="comments" class="form-control" rows="1" placeholder="打回意见（打回时必填）：写明需要修改的科目和原因" required></textarea>
+            <button type="submit" class="btn btn-danger">打回修改</button>
+        </form>
+        <form asp-action="Approve" asp-route-id="@Model.FilingFormId" method="post" class="review-bar-approve" data-undo="审核通过">
+            <button type="submit" class="btn btn-success">审核通过</button>
+        </form>
+    </section>
 }
 
-<div class="card mt-4">
-    <div class="card-header fw-bold">审核流水（只增不改）</div>
+<div class="card mt-4 review-log">
+    <div class="card-header fw-bold">审核流水<span class="card-sub">只增不改</span></div>
     <div class="card-body p-0">
         @if (!reviews.Any())
         {
@@ -53,14 +105,14 @@
         }
         else
         {
-            <table class="table table-sm mb-0">
+            <table class="table table-sm mb-0 log-table">
                 <thead><tr><th>时间</th><th>结论</th><th>审核人</th><th>意见</th><th>版本</th></tr></thead>
                 <tbody>
                 @foreach (var r in reviews)
                 {
                     <tr>
                         <td>@r.ReviewedAt.ToString("yyyy-MM-dd HH:mm")</td>
-                        <td>@r.Decision</td>
+                        <td><span class="vh-tag" data-action="@r.Decision">@r.Decision</span></td>
                         <td>@r.ReviewerName</td>
                         <td>@r.Comments</td>
                         <td>V@(r.VersionNumber)</td>
@@ -72,8 +124,8 @@
     </div>
 </div>
 
-<div class="card mt-4">
-    <div class="card-header fw-bold">历史版本（只读）</div>
+<div class="card mt-4 version-history">
+    <div class="card-header fw-bold">历史版本<span class="card-sub">只读 · 点开查看当时的明细</span></div>
     @if (!versions.Any())
     {
         <div class="card-body text-muted">暂无历史版本快照。</div>
@@ -86,12 +138,16 @@
             var version = versions[i];
             using var snapshot = JsonDocument.Parse(version.SnapshotJson);
             <details class="list-group-item">
-                <summary class="d-flex flex-wrap gap-3">
-                    <span>V@(version.VersionNumber)</span>
-                    <span>@version.Action</span>
-                    <span>操作人：@(version.Operator ?? "—")</span>
-                    <span>时间：@version.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss")</span>
-                    <span>打回意见：@(version.Action == "打回" ? version.Comments ?? "—" : "—")</span>
+                @* 一行一个版本：版本号 · 动作标签 · 时间 · 操作人；只有打回才显示意见，不再每行挂一个「打回意见：—」 *@
+                <summary class="vh-row">
+                    <span class="vh-ver">V@(version.VersionNumber)</span>
+                    <span class="vh-tag" data-action="@version.Action">@version.Action</span>
+                    <span class="vh-time">@version.CreatedAt.ToString("yyyy-MM-dd HH:mm")</span>
+                    <span class="vh-who">@(version.Operator ?? "—")</span>
+                    @if (version.Action == "打回")
+                    {
+                        <span class="vh-note">@(version.Action == "打回" ? version.Comments ?? "—" : "—")</span>
+                    }
                 </summary>
                 <div class="mt-2 d-flex gap-2">
                     @{
@@ -114,7 +170,7 @@
                     }
                 </div>
                 <div class="table-responsive mt-3">
-                    <table class="table table-sm table-bordered align-middle mb-0">
+                    <table class="table table-sm table-bordered align-middle mb-0 log-table vh-table">
                         <thead class="table-light">
                             <tr>
                                 <th>科目</th><th class="text-end">2026预算数</th><th class="text-end">2026决算数</th>
