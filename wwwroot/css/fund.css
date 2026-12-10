@@ -1,0 +1,125 @@
+/* 资金报表专用样式：与 polish.css 共用暖纸底与深墨主色，只作用于 .fund-* 类 */
+.fund-head {
+    display: flex; align-items: flex-end; justify-content: space-between;
+    gap: 16px; flex-wrap: wrap; margin-bottom: 18px;
+}
+.fund-title { font-size: 1.5rem; font-weight: 700; letter-spacing: -.02em; margin: 0 0 4px; color: #14181d; }
+.fund-sub { color: #6b7280; font-size: .875rem; margin: 0; }
+.fund-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.fund-filter {
+    display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end;
+    background: #fff; border: 1px solid #eae4d9; border-radius: 14px;
+    padding: 14px 16px; margin-bottom: 12px;
+}
+.fund-field { display: flex; flex-direction: column; gap: 5px; min-width: 140px; }
+.fund-field label { font-size: .75rem; font-weight: 600; color: #6b7280; margin: 0; }
+.fund-field .form-select, .fund-field .form-control { border-color: #ddd7cc; background-color: #fff; font-size: .875rem; }
+.fund-range-inputs { display: flex; align-items: center; gap: 6px; }
+.fund-range-inputs input { width: 76px; }
+.fund-range-inputs span { color: #9ca3af; }
+.fund-filter-actions { flex-direction: row; align-items: center; gap: 10px; min-width: auto; }
+.fund-scope { color: #6b7280; font-size: .8125rem; margin: 0 2px 14px; }
+.fund-scope strong { color: #14181d; }
+
+.fund-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 18px; }
+.fund-kpi {
+    background: #fff; border: 1px solid #eae4d9; border-radius: 14px;
+    padding: 16px 18px; display: flex; flex-direction: column; gap: 8px;
+}
+.fund-kpi span { font-size: .75rem; color: #6b7280; letter-spacing: .02em; }
+.fund-kpi strong { font-size: 1.35rem; font-variant-numeric: tabular-nums; letter-spacing: -.02em; color: #14181d; }
+.fund-kpi-dark { background: #14181d; border-color: #14181d; }
+.fund-kpi-dark span { color: #b9c0c8; }
+.fund-kpi-dark strong { color: #fff; }
+.fund-up { color: #c0392b !important; }
+.fund-down { color: #1a7f4b !important; }
+
+.fund-card {
+    background: #fff; border: 1px solid #eae4d9; border-radius: 16px;
+    padding: 18px 20px; margin-bottom: 16px;
+}
+.fund-card-head {
+    display: flex; justify-content: space-between; align-items: flex-start;
+    gap: 12px; flex-wrap: wrap; margin-bottom: 14px;
+    padding-bottom: 12px; border-bottom: 1px solid #f0ece3;
+}
+.fund-card-head h2 { font-size: 1rem; font-weight: 700; margin: 0 0 3px; color: #14181d; }
+.fund-card-head p { font-size: .75rem; color: #8b8f96; margin: 0; }
+.fund-badge {
+    background: #f6f4ee; border: 1px solid #eae4d9; border-radius: 999px;
+    padding: 4px 12px; font-size: .75rem; color: #4b5563;
+}
+.fund-empty { color: #9ca3af; text-align: center; padding: 40px 0; font-size: .875rem; }
+.fund-legend { display: flex; gap: 14px; font-size: .75rem; color: #6b7280; }
+.fund-legend .dot { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; }
+.fund-legend .income { background: #c0392b; }
+.fund-legend .expense { background: #1a7f4b; }
+
+.fund-chart-scroll { width: 100%; overflow-x: auto; }
+.fund-chart { width: 100%; min-width: 820px; height: auto; display: block; }
+.fund-grid { stroke: #ede9e0; stroke-width: 1; }
+.fund-axis { fill: #8b8f96; font-size: 11px; font-variant-numeric: tabular-nums; }
+.fund-bar-income { fill: #c0392b; opacity: .88; }
+.fund-bar-expense { fill: #1a7f4b; opacity: .82; }
+.fund-chart g:hover rect { opacity: 1; }
+
+.fund-chart-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; }
+.fund-hbars { display: flex; flex-direction: column; gap: 10px; }
+.fund-hbar-row { display: grid; grid-template-columns: 110px 1fr 120px; gap: 10px; align-items: center; font-size: .8125rem; }
+.fund-hbar-label { color: #374151; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fund-hbar-track { height: 12px; background: #f4f1ea; border-radius: 6px; display: flex; flex-direction: column; gap: 2px; overflow: hidden; }
+.fund-hbar { height: 5px; border-radius: 3px; }
+.fund-hbar.income { background: #c0392b; }
+.fund-hbar.expense { background: #1a7f4b; }
+.fund-hbar-value { text-align: right; font-variant-numeric: tabular-nums; color: #14181d; font-weight: 600; }
+
+.fund-table { font-size: .8125rem; }
+.fund-table thead th { background: #f8f6f1; color: #6b7280; font-weight: 600; white-space: nowrap; border-bottom: 1px solid #eae4d9; }
+.fund-table td { border-bottom: 1px solid #f2efe8; }
+.fund-table tbody tr:hover { background: #fcfbf8; }
+.fund-row-active { background: #f8f6f1; }
+.fund-money { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; }
+.fund-nowrap { white-space: nowrap; color: #6b7280; }
+.fund-summary { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fund-source { color: #8b8f96; font-size: .75rem; white-space: nowrap; }
+.fund-table-foot { color: #8b8f96; font-size: .75rem; padding-top: 10px; }
+
+.fund-import-form { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; }
+.fund-rule-box {
+    margin-top: 16px; padding: 12px 14px; background: #f8f6f1;
+    border-radius: 10px; font-size: .8125rem; color: #4b5563;
+}
+.fund-rule-box ol { margin: 6px 0; padding-left: 20px; }
+.fund-rule-box p { margin: 6px 0 0; color: #6b7280; }
+.fund-errors { white-space: pre-wrap; word-break: break-word; font-size: .75rem; max-height: 320px; overflow: auto; margin: 0; }
+.fund-unit-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.fund-unit-tag {
+    background: #f8f6f1; border: 1px solid #eae4d9; border-radius: 999px;
+    padding: 5px 12px; font-size: .75rem; color: #374151;
+}
+.fund-unit-tag i { font-style: normal; color: #9ca3af; margin-right: 6px; font-size: .6875rem; }
+.fund-status { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: .6875rem; font-weight: 600; }
+.fund-status.ok { background: #e8f5ec; color: #1a7f4b; }
+.fund-status.warn { background: #fdf0e6; color: #b45309; }
+.fund-sheet-btn { margin: 0; }
+.fund-confirm { display: flex; gap: 12px; align-items: center; margin-top: 6px; }
+.fund-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; align-items: end; }
+
+.fund-level { display: inline-block; padding: 3px 9px; border-radius: 6px; font-size: .6875rem; font-weight: 600; background: #f0ede6; color: #4b5563; }
+.fund-level.level-集团 { background: #14181d; color: #fff; }
+.fund-level.level-板块 { background: #e7edf8; color: #1e4e9c; }
+.fund-level.level-公司 { background: #f8f0e6; color: #a35b12; }
+.fund-level.level-校区 { background: #eaf6ef; color: #1a7f4b; }
+.fund-onetime {
+    background: #fff8e6; border: 1px solid #f0d9a8; border-radius: 12px;
+    padding: 14px 18px; margin-bottom: 16px; color: #7c4a03; margin-bottom: 16px;
+}
+.fund-onetime-row { display: flex; gap: 10px; align-items: center; }
+.fund-onetime code { font-size: 1.1rem; font-weight: 700; letter-spacing: .06em; user-select: all; }
+
+@media (max-width: 720px) {
+    .fund-kpi strong { font-size: 1.1rem; }
+    .fund-hbar-row { grid-template-columns: 84px 1fr 96px; font-size: .75rem; }
+    .fund-filter { padding: 12px; }
+}

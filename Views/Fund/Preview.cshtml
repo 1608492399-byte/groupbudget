@@ -1,0 +1,104 @@
+@model FundImportPreviewViewModel
+@using System.Globalization
+@{
+    ViewData["Title"] = "资金导入预览";
+    ViewData["BodyClass"] = "tool-body";
+    var inv = CultureInfo.GetCultureInfo("zh-CN");
+    string Money(decimal v) => v.ToString("N2", inv);
+}
+<link rel="stylesheet" href="~/css/fund.css" asp-append-version="true" />
+
+<div class="fund-head">
+    <div>
+        <h1 class="fund-title">导入预览</h1>
+        <p class="fund-sub">@Model.FileName · 工作表 @Model.SelectedSheetName · 共 @Model.TotalRows 行</p>
+    </div>
+    <div class="fund-actions"><a class="btn btn-outline-dark btn-sm" asp-action="Import">返回</a></div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Model.Message))
+{
+    <div class="alert alert-warning">@Model.Message</div>
+}
+
+<div class="fund-kpis">
+    <div class="fund-kpi"><span>校验通过</span><strong class="fund-up">@Model.SuccessRows 行</strong></div>
+    <div class="fund-kpi"><span>校验失败</span><strong class="fund-down">@Model.FailedRows 行</strong></div>
+    <div class="fund-kpi fund-kpi-dark"><span>通过金额合计</span><strong>¥@Money(Model.Rows.Sum(x => x.IncomeAmount + x.ExpenseAmount))</strong></div>
+</div>
+
+@if (Model.SheetNames.Count > 1)
+{
+    <div class="fund-card">
+        <div class="fund-card-head"><div><h2>切换工作表</h2></div></div>
+        <div class="fund-unit-tags">
+            @foreach (var sheet in Model.SheetNames)
+            {
+                <form asp-action="PreviewSheet" method="post" class="d-inline">
+                    <input type="hidden" name="token" value="@Model.Token" />
+                    <input type="hidden" name="sheetName" value="@sheet" />
+                    <button type="submit" class="btn btn-sm @(sheet == Model.SelectedSheetName ? "btn-dark" : "btn-outline-dark") fund-sheet-btn">@sheet</button>
+                </form>
+            }
+        </div>
+    </div>
+}
+
+@if (Model.Errors.Count > 0)
+{
+    <section class="fund-card fund-error-card">
+        <div class="fund-card-head"><div><h2>错误清单</h2><p>这些行不会写入资金流水，请修正后重新上传</p></div></div>
+        <div class="table-responsive">
+            <table class="table table-sm fund-table align-middle mb-0">
+                <thead><tr><th>Excel 行号</th><th>原因</th></tr></thead>
+                <tbody>
+                    @foreach (var error in Model.Errors.Take(100))
+                    {
+                        <tr><td class="fund-nowrap">第 @error.SourceRowNumber 行</td><td>@error.Message</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (Model.Errors.Count > 100)
+        {
+            <div class="fund-table-foot">仅显示前 100 条错误。</div>
+        }
+    </section>
+}
+
+<section class="fund-card">
+    <div class="fund-card-head"><div><h2>通过校验的数据</h2><p>确认后将按去重规则写入资金流水</p></div></div>
+    <div class="table-responsive">
+        <table class="table table-sm fund-table align-middle mb-0">
+            <thead><tr><th>行</th><th>日期</th><th>单位</th><th>摘要</th><th>类别</th><th class="text-end">收款</th><th class="text-end">付款</th><th>凭证号</th></tr></thead>
+            <tbody>
+                @foreach (var row in Model.Rows.Take(200))
+                {
+                    <tr>
+                        <td>@row.SourceRowNumber</td>
+                        <td class="fund-nowrap">@row.OccurredAt.ToString("yyyy-MM-dd")</td>
+                        <td>@row.FundUnitName</td>
+                        <td class="fund-summary" title="@row.Summary">@row.Summary</td>
+                        <td>@row.BusinessType</td>
+                        <td class="text-end fund-money fund-up">@(row.IncomeAmount == 0 ? "—" : Money(row.IncomeAmount))</td>
+                        <td class="text-end fund-money fund-down">@(row.ExpenseAmount == 0 ? "—" : Money(row.ExpenseAmount))</td>
+                        <td>@row.VoucherNo</td>
+                    </tr>
+                }
+                @if (Model.Rows.Count == 0)
+                {
+                    <tr><td colspan="8" class="text-center text-muted py-4">没有通过校验的数据行</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+@if (Model.SuccessRows > 0)
+{
+    <form asp-action="Confirm" method="post" class="fund-confirm">
+        <input type="hidden" name="token" value="@Model.Token" />
+        <button type="submit" class="btn btn-dark btn-lg" onclick="return confirm('确认写入 @Model.SuccessRows 行资金流水？');">确认导入</button>
+        <a class="btn btn-outline-dark btn-lg" asp-action="Import">取消</a>
+    </form>
+}

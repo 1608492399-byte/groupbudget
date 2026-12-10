@@ -64,6 +64,10 @@ builder.Services.AddMemoryCache();
 builder.Services.AddScoped<GroupBudget.Services.ActualExcelImportService>();
 builder.Services.AddScoped<GroupBudget.Services.ExecutionImportService>();
 builder.Services.AddScoped<GroupBudget.Services.MappingExcelImportService>();
+builder.Services.AddScoped<GroupBudget.Services.FundImportService>();
+builder.Services.AddScoped<GroupBudget.Services.DailyValidationService>();
+builder.Services.AddHttpClient();
+builder.Services.AddScoped<GroupBudget.Services.WeChatAuthService>();
 
 var app = builder.Build();
 

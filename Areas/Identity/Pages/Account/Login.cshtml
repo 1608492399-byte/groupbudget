@@ -2,6 +2,7 @@
 @model GroupBudget.Areas.Identity.Pages.Account.LoginModel
 @using Microsoft.Extensions.Hosting
 @inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment Env
+@inject Microsoft.Extensions.Configuration.IConfiguration Config
 @{
     ViewData["Title"] = "登录";
     Layout = "/Views/Shared/_AuthLayout.cshtml";
@@ -10,6 +11,8 @@
     // 「记住密码」只在本机开发调试环境（Development）提供：浏览器网页只能把密码明文存在本地存储里，
     // 正式环境（Production）不显示这个选项、也不保存任何密码，账号下拉照常可用。
     var allowRememberPassword = Env.IsDevelopment();
+    var wechatEnabled = !string.IsNullOrWhiteSpace(Config["WeChat:AppId"]) &&
+                        !string.IsNullOrWhiteSpace(Config["WeChat:AppSecret"]);
 }
 
 <div class="auth-page">
@@ -93,6 +96,13 @@
 
                 <button type="submit" class="btn-submit">登录</button>
             </form>
+
+            @if (wechatEnabled)
+            {
+                <a class="auth-wechat" asp-controller="WeChat" asp-action="Login" asp-route-returnUrl="@Model.ReturnUrl">
+                    微信扫码登录
+                </a>
+            }
 
             @* 演示账号一键填入已移除：原来三个账号的密码以明文写在网页源代码里，任何人查看源代码都能看到。 *@
             <p class="auth-note">首次使用请联系管理员开通账号。</p>

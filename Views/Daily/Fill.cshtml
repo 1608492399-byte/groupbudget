@@ -1,0 +1,174 @@
+@using GroupBudget.Models
+@model GroupBudget.ViewModels.DailyFillViewModel
+@{
+    ViewData["Title"] = "日报填报 - " + Model.Report.ReportDate.ToString("yyyy-MM-dd");
+    Layout = "_Layout";
+    var issuesByRow = Model.Issues.GroupBy(x => x.DailyReportRowId).ToDictionary(x => x.Key, x => x.ToList());
+}
+<link rel="stylesheet" href="~/css/fund.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/daily.css" asp-append-version="true" />
+<div class="sheet-page">
+    <div class="page-head">
+        <div>
+            <h1>日报填报 <span class="page-sub">@Model.Report.ReportDate.ToString("yyyy-MM-dd")</span></h1>
+            <p class="page-sub">状态：@Model.Report.Status ｜ 共 @Model.Rows.Count 行 ｜ 已填 @Model.Rows.Count(x => x.Status != DailyRowStatus.Pending) 行</p>
+        </div>
+        <div class="fund-actions">
+            <a class="btn" asp-action="Index">返回列表</a>
+            <form method="post" asp-action="RunCheck" style="display:inline">
+                <input type="hidden" name="id" value="@Model.Report.Id" />
+                @Html.AntiForgeryToken()
+                <button class="btn btn-primary" type="submit">检查全表</button>
+            </form>
+            @if (Model.Report.Status == DailyReportStatus.Open || Model.Report.Status == DailyReportStatus.Returned)
+            {
+                <form method="post" asp-action="Submit" style="display:inline" onsubmit="return confirm('确认自检无误并上交？上交后将锁定，不能再修改。')">
+                    <input type="hidden" name="id" value="@Model.Report.Id" />
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="note" value="填报人自检完成" />
+                    <button class="btn btn-dark" type="submit">自检并上交</button>
+                </form>
+            }
+        </div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(Model.Message))
+    {
+        <div class="fund-alert ok">@Model.Message</div>
+    }
+    @if (!string.IsNullOrEmpty(Model.Error))
+    {
+        <div class="fund-alert err">@Model.Error</div>
+    }
+
+    @if (Model.Issues.Any())
+    {
+        <div class="fund-card fund-issues">
+            <h3>待处理问题（@Model.Issues.Count）</h3>
+            <ul>
+                @foreach (var issue in Model.Issues.Take(50))
+                {
+                    <li><span class="fund-badge @(issue.Level == DailyIssueLevel.Error ? "fund-bad" : "")">@issue.Level</span> 源表第 @issue.SourceRowNumber 行：@issue.Message</li>
+                }
+            </ul>
+        </div>
+    }
+
+    <div class="fund-toolbar">
+        <form method="get" class="fund-filter">
+            <input type="hidden" name="id" value="@Model.Report.Id" />
+            <label>单位
+                <select name="unitFilter" onchange="this.form.submit()">
+                    <option value="">全部可见单位</option>
+                    @foreach (var u in Model.Units)
+                    {
+                        <option value="@u.Id" selected="@(Model.UnitFilter == u.Id)">@u.Name</option>
+                    }
+                </select>
+            </label>
+        </form>
+        <span class="fund-hint">修改后点该行“保存”，系统会自动重新检查。</span>
+    </div>
+
+    @Html.AntiForgeryToken()
+    <div class="fund-card fund-table-wrap">
+        <table class="fund-table daily-table">
+            <thead>
+                <tr>
+                    <th>源行</th><th>归属单位</th><th>银行/摘要</th><th>摘要</th>
+                    <th>收款</th><th>付款</th><th>上期余额</th><th>本期余额</th><th>状态</th><th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in Model.Rows)
+                {
+                    var rowIssues = issuesByRow.ContainsKey(row.Id) ? issuesByRow[row.Id] : new List<DailyReportCheck>();
+                    var editable = !row.IsLocked && (Model.Scope.CanSeeAll || Model.Report.Status == DailyReportStatus.Open || Model.Report.Status == DailyReportStatus.Returned);
+                    <tr class="@(rowIssues.Any(x => x.Level == DailyIssueLevel.Error) ? "row-error" : "")">
+                        <td class="num">@row.SourceRowNumber</td>
+                        <td class="unit">@row.Company</td>
+                        <td class="unit">@row.BankBrief</td>
+                        <td>
+                            @if (editable)
+                            {
+                                <input data-f="Summary" value="@row.Summary" maxlength="300" />
+                            }
+                            else
+                            {
+                                <span>@row.Summary</span>
+                            }
+                            @if (rowIssues.Any())
+                            {
+                                <div class="row-issue">@rowIssues.Select(x => x.Message).First()</div>
+                            }
+                        </td>
+                        <td class="num">
+                            @if (editable) { <input data-f="Receipt" class="money" value="@row.Receipt.ToString("0.00")" /> }
+                            else { <span>@row.Receipt.ToString("N2")</span> }
+                        </td>
+                        <td class="num">
+                            @if (editable) { <input data-f="Payment" class="money" value="@row.Payment.ToString("0.00")" /> }
+                            else { <span>@row.Payment.ToString("N2")</span> }
+                        </td>
+                        <td class="num">
+                            @if (editable) { <input data-f="OpeningBalance" class="money" value="@row.OpeningBalance.ToString("0.00")" /> }
+                            else { <span>@row.OpeningBalance.ToString("N2")</span> }
+                        </td>
+                        <td class="num">
+                            @if (editable) { <input data-f="ClosingBalance" class="money" value="@row.ClosingBalance.ToString("0.00")" /> }
+                            else { <span>@row.ClosingBalance.ToString("N2")</span> }
+                        </td>
+                        <td><span class="fund-badge">@row.Status</span></td>
+                        <td>
+                            @if (editable)
+                            {
+                                <button type="button" class="btn btn-sm save-row" data-id="@row.Id">保存</button>
+                            }
+                            else
+                            {
+                                <span class="fund-hint">已锁定</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        @if (!Model.Rows.Any())
+        {
+            <div class="fund-empty">当前筛选条件下没有数据。</div>
+        }
+    </div>
+</div>
+
+@section Scripts {
+<script>
+(function () {
+    var tokenInput = document.querySelector('input[name="__RequestVerificationToken"]');
+    var token = tokenInput ? tokenInput.value : '';
+    document.querySelectorAll('.save-row').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var tr = btn.closest('tr');
+            var payload = {};
+            tr.querySelectorAll('input[data-f]').forEach(function (inp) {
+                payload[inp.dataset.f] = inp.value;
+            });
+            btn.disabled = true;
+            btn.textContent = '保存中';
+            fetch('/Daily/SaveRow/' + btn.dataset.id, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': token },
+                body: JSON.stringify(payload)
+            }).then(function (r) { return r.json(); }).then(function (d) {
+                btn.textContent = d.ok ? '已保存' : '保存失败';
+                if (!d.ok) alert(d.error || '保存失败');
+                else if (d.status) {
+                    var badge = tr.querySelector('.fund-badge');
+                    if (badge) badge.textContent = d.status;
+                }
+            }).catch(function () { btn.textContent = '保存失败'; })
+              .finally(function () { setTimeout(function () { btn.disabled = false; btn.textContent = '保存'; }, 1200); });
+        });
+    });
+})();
+</script>
+}

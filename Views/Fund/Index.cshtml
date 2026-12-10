@@ -1,0 +1,252 @@
+@model FundReportViewModel
+@using System.Globalization
+@{
+    ViewData["Title"] = "资金报表";
+    ViewData["BodyClass"] = "tool-body";
+    var inv = CultureInfo.GetCultureInfo("zh-CN");
+    string Money(decimal v) => v.ToString("N2", inv);
+    var maxMonthly = Math.Max(1m, Model.Monthly.SelectMany(x => new[] { x.Income, x.Expense }).DefaultIfEmpty(0m).Max() * 1.1m);
+    var maxUnit = Math.Max(1m, Model.ByUnit.SelectMany(x => new[] { x.Income, x.Expense }).DefaultIfEmpty(0m).Max() * 1.1m);
+    var maxCategory = Math.Max(1m, Model.ByCategory.Select(x => x.Amount).DefaultIfEmpty(0m).Max());
+}
+<link rel="stylesheet" href="~/css/fund.css" asp-append-version="true" />
+
+<div class="fund-head">
+    <div>
+        <h1 class="fund-title">资金报表</h1>
+        <p class="fund-sub">按板块 / 公司 / 校区查看资金变动，集团可查看全量；金额单位：元</p>
+    </div>
+    <div class="fund-actions">
+        <a class="btn btn-outline-dark btn-sm" asp-action="History">历史数据</a>
+        @if (Model.CanManage)
+        {
+            <a class="btn btn-outline-dark btn-sm" asp-action="Units">单位与账号</a>
+            <a class="btn btn-dark btn-sm" asp-action="Import">导入流水</a>
+        }
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Model.Message))
+{
+    <div class="alert alert-success">@Model.Message</div>
+}
+
+<form method="get" class="fund-filter" id="fundFilter">
+    <div class="fund-field">
+        <label for="boardId">板块</label>
+        <select id="boardId" name="boardId" class="form-select form-select-sm" data-fund-level="board">
+            <option value="">全部板块</option>
+            @foreach (var unit in Model.Boards)
+            {
+                <option value="@unit.Id" selected="@(Model.BoardId == unit.Id)">@unit.Name</option>
+            }
+        </select>
+    </div>
+    <div class="fund-field">
+        <label for="companyId">公司</label>
+        <select id="companyId" name="companyId" class="form-select form-select-sm" data-fund-level="company">
+            <option value="">全部公司</option>
+            @foreach (var unit in Model.Companies)
+            {
+                <option value="@unit.Id" selected="@(Model.CompanyId == unit.Id)">@unit.Name</option>
+            }
+        </select>
+    </div>
+    <div class="fund-field">
+        <label for="campusId">校区</label>
+        <select id="campusId" name="campusId" class="form-select form-select-sm" data-fund-level="campus">
+            <option value="">全部校区</option>
+            @foreach (var unit in Model.Campuses)
+            {
+                <option value="@unit.Id" selected="@(Model.CampusId == unit.Id)">@unit.Name</option>
+            }
+        </select>
+    </div>
+    <div class="fund-field">
+        <label for="year">年度</label>
+        <select id="year" name="year" class="form-select form-select-sm">
+            <option value="">全部年度</option>
+            @foreach (var y in Model.AvailableYears)
+            {
+                <option value="@y" selected="@(Model.Year == y)">@y</option>
+            }
+        </select>
+    </div>
+    <div class="fund-field fund-range">
+        <label for="monthFrom">月份区间</label>
+        <div class="fund-range-inputs">
+            <input id="monthFrom" name="monthFrom" type="number" min="1" max="12" class="form-control form-control-sm"
+                   value="@Model.MonthFrom" placeholder="1" />
+            <span>—</span>
+            <input id="monthTo" name="monthTo" type="number" min="1" max="12" class="form-control form-control-sm"
+                   value="@Model.MonthTo" placeholder="12" />
+        </div>
+    </div>
+    <div class="fund-field fund-filter-actions">
+        <button type="submit" class="btn btn-dark btn-sm">查询</button>
+        <a class="btn btn-link btn-sm" asp-action="Index">重置</a>
+    </div>
+</form>
+
+<div class="fund-scope">当前范围：<strong>@Model.ScopeName</strong> · 共 @Model.RowCount 笔</div>
+
+<div class="fund-kpis">
+    <div class="fund-kpi"><span>收款合计</span><strong class="fund-up">¥@Money(Model.TotalIncome)</strong></div>
+    <div class="fund-kpi"><span>付款合计</span><strong class="fund-down">¥@Money(Model.TotalExpense)</strong></div>
+    <div class="fund-kpi"><span>净变动</span><strong class="@(Model.TotalNet >= 0 ? "fund-up" : "fund-down")">¥@Money(Model.TotalNet)</strong></div>
+    <div class="fund-kpi fund-kpi-dark"><span>期末资金余额</span><strong data-yuan="@Model.ClosingBalance.ToString(inv)">¥@Money(Model.ClosingBalance)</strong></div>
+</div>
+
+<section class="fund-card">
+    <div class="fund-card-head">
+        <div><h2>月度资金变动</h2><p>按月汇总收款与付款，余额为区间内累计</p></div>
+        <div class="fund-legend"><span><i class="dot income"></i>收款</span><span><i class="dot expense"></i>付款</span></div>
+    </div>
+    @if (Model.Monthly.Count == 0)
+    {
+        <div class="fund-empty">当前筛选条件下没有资金流水。</div>
+    }
+    else
+    {
+        <div class="fund-chart-scroll">
+            <svg class="fund-chart" viewBox="0 0 1000 320" role="img" aria-label="月度收款与付款对比图">
+                @for (var tick = 0; tick <= 4; tick++)
+                {
+                    var y = 250m - 210m * tick / 4m;
+                    var value = maxMonthly * tick / 4m;
+                    <line class="fund-grid" x1="88" x2="980" y1="@y.ToString(inv)" y2="@y.ToString(inv)" />
+                    @:<text class="fund-axis" x="80" y="@((y + 4).ToString(inv))" text-anchor="end">@Money(value)</text>
+                }
+                @{
+                    var groupWidth = 880m / Model.Monthly.Count;
+                    var barWidth = Math.Min(30m, groupWidth * 0.3m);
+                    for (var i = 0; i < Model.Monthly.Count; i++)
+                    {
+                        var point = Model.Monthly[i];
+                        var center = 88m + groupWidth * (i + 0.5m);
+                        var hIncome = point.Income / maxMonthly * 210m;
+                        var hExpense = point.Expense / maxMonthly * 210m;
+                        <g>
+                            <title>@point.Label：收款 @Money(point.Income)，付款 @Money(point.Expense)，余额 @Money(point.Balance)</title>
+                            <rect class="fund-bar-income" data-yuan="@point.Income.ToString(inv)"
+                                  x="@((center - barWidth - 2).ToString(inv))" y="@((250m - hIncome).ToString(inv))"
+                                  width="@barWidth.ToString(inv)" height="@hIncome.ToString(inv)" />
+                            <rect class="fund-bar-expense" data-yuan="@point.Expense.ToString(inv)"
+                                  x="@((center + 2).ToString(inv))" y="@((250m - hExpense).ToString(inv))"
+                                  width="@barWidth.ToString(inv)" height="@hExpense.ToString(inv)" />
+                            @Html.Raw($"<text class=\"fund-axis\" x=\"{center.ToString(inv)}\" y=\"275\" text-anchor=\"middle\">{point.Month} 月</text>")
+                        </g>
+                    }
+                }
+            </svg>
+        </div>
+    }
+</section>
+
+<div class="fund-chart-grid">
+    <section class="fund-card">
+        <div class="fund-card-head"><div><h2>单位资金对比</h2><p>按收付款合计降序</p></div></div>
+        @if (Model.ByUnit.Count == 0)
+        {
+            <div class="fund-empty">暂无数据</div>
+        }
+        else
+        {
+            <div class="fund-hbars">
+                @foreach (var unit in Model.ByUnit.Take(12))
+                {
+                    <div class="fund-hbar-row">
+                        <div class="fund-hbar-label" title="@unit.Name">@unit.Name</div>
+                        <div class="fund-hbar-track">
+                            <div class="fund-hbar income" style="width:@((unit.Income / maxUnit * 100).ToString("0.##", inv))%"></div>
+                            <div class="fund-hbar expense" style="width:@((unit.Expense / maxUnit * 100).ToString("0.##", inv))%"></div>
+                        </div>
+                        <div class="fund-hbar-value">¥@Money(unit.Net)</div>
+                    </div>
+                }
+            </div>
+        }
+    </section>
+    <section class="fund-card">
+        <div class="fund-card-head"><div><h2>收款类别构成</h2><p>按业务类别汇总收款</p></div></div>
+        @if (Model.ByCategory.Count == 0)
+        {
+            <div class="fund-empty">暂无收款数据</div>
+        }
+        else
+        {
+            <div class="fund-hbars">
+                @foreach (var category in Model.ByCategory)
+                {
+                    <div class="fund-hbar-row">
+                        <div class="fund-hbar-label" title="@category.Name">@category.Name</div>
+                        <div class="fund-hbar-track">
+                            <div class="fund-hbar income" style="width:@((category.Amount / maxCategory * 100).ToString("0.##", inv))%"></div>
+                        </div>
+                        <div class="fund-hbar-value">¥@Money(category.Amount)</div>
+                    </div>
+                }
+            </div>
+        }
+    </section>
+</div>
+
+<section class="fund-card">
+    <div class="fund-card-head">
+        <div><h2>资金流水明细</h2><p>余额按日期顺序累计；共 @Model.Rows.Count 笔</p></div>
+        <span class="fund-badge">@Model.ScopeName</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm fund-table align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>日期</th><th>单位</th><th>摘要</th><th>业务类别</th>
+                    <th class="text-end">收款金额</th><th class="text-end">付款金额</th><th class="text-end">余额</th>
+                    <th>凭证号</th><th>对方单位</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in Model.Rows.Take(500))
+                {
+                    <tr>
+                        <td class="fund-nowrap">@row.OccurredAt.ToString("yyyy-MM-dd")</td>
+                        <td>@row.UnitName</td>
+                        <td class="fund-summary" title="@row.Summary">@row.Summary</td>
+                        <td>@row.BusinessType</td>
+                        <td class="text-end fund-money fund-up">@(row.Income == 0 ? "—" : Money(row.Income))</td>
+                        <td class="text-end fund-money fund-down">@(row.Expense == 0 ? "—" : Money(row.Expense))</td>
+                        <td class="text-end fund-money">@Money(row.Balance)</td>
+                        <td>@row.VoucherNo</td>
+                        <td>@row.Counterparty</td>
+                    </tr>
+                }
+                @if (Model.Rows.Count == 0)
+                {
+                    <tr><td colspan="9" class="text-center text-muted py-4">当前筛选条件下没有资金流水</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    @if (Model.Rows.Count > 500)
+    {
+        <div class="fund-table-foot">仅显示前 500 笔，缩小筛选范围或到「历史数据」查看完整年度明细。</div>
+    }
+</section>
+
+<script>
+    (() => {
+        const form = document.getElementById('fundFilter');
+        if (!form) return;
+        const selects = form.querySelectorAll('[data-fund-level]');
+        selects.forEach(select => select.addEventListener('change', () => {
+            const level = select.dataset.fundLevel;
+            const order = ['board', 'company', 'campus'];
+            const from = order.indexOf(level);
+            selects.forEach(other => {
+                const index = order.indexOf(other.dataset.fundLevel);
+                if (index > from) other.value = '';
+            });
+            form.submit();
+        }));
+    })();
+</script>

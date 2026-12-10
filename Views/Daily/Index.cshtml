@@ -1,0 +1,66 @@
+@using GroupBudget.Models
+@model GroupBudget.ViewModels.DailyListViewModel
+@{
+    ViewData["Title"] = "日报填报";
+    Layout = "_Layout";
+}
+<link rel="stylesheet" href="~/css/fund.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/daily.css" asp-append-version="true" />
+<div class="sheet-page">
+    <div class="page-head">
+        <div>
+            <h1>日报填报</h1>
+            <p class="page-sub">按权限填写当日底稿，检查无误后上交。历史数据可随时回看。</p>
+        </div>
+    </div>
+
+    <div class="fund-toolbar">
+        <form method="get" class="fund-filter">
+            <label>年度
+                <select name="year" onchange="this.form.submit()">
+                    <option value="">全部</option>
+                    @foreach (var y in Model.Years)
+                    {
+                        <option value="@y" selected="@(Model.Year == y)">@y</option>
+                    }
+                </select>
+            </label>
+        </form>
+        <span class="fund-hint">
+            @if (Model.Scope.IsAdmin) { <text>当前视角：集团（全部单位）</text> }
+            else { <text>当前视角：本单位及下级，共 @Model.Scope.UnitIds.Count 个组织</text> }
+        </span>
+    </div>
+
+    <div class="fund-card">
+        <table class="fund-table">
+            <thead>
+                <tr><th>日报日期</th><th>状态</th><th>行数</th><th>已填</th><th>问题行</th><th>来源</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var r in Model.Reports)
+                {
+                    <tr>
+                        <td class="num">@r.ReportDate.ToString("yyyy-MM-dd")</td>
+                        <td><span class="fund-badge">@r.Status</span></td>
+                        <td class="num">@r.TotalRows</td>
+                        <td class="num">@r.FilledRows</td>
+                        <td class="num @(r.IssueRows > 0 ? "fund-bad" : "")">@r.IssueRows</td>
+                        <td>@(string.IsNullOrEmpty(r.SourceFile) ? "在线填报" : "历史导入")</td>
+                        <td>
+                            <a class="btn btn-sm" asp-action="Fill" asp-route-id="@r.Id">查看 / 填报</a>
+                            @if (Model.Scope.IsAdmin)
+                            {
+                                <a class="btn btn-sm" asp-action="Review" asp-route-id="@r.Id">复核</a>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        @if (!Model.Reports.Any())
+        {
+            <div class="fund-empty">当前范围内没有日报数据。</div>
+        }
+    </div>
+</div>

@@ -119,6 +119,41 @@
                             </a>
                         </div>
                     }
+                    @if (User.Identity.IsAuthenticated)
+                    {
+                        <div class="sb-group">
+                            <div class="sb-label">日报填报</div>
+                            <a class="@NavClass(At("Daily", "Index") || At("Daily", "Fill") || At("Daily", "Review"))" asp-controller="Daily" asp-action="Index" title="日报填报">
+                                <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="14" height="14" rx="2" /><path d="M6.5 7h7M6.5 10h7M6.5 13h4" /></svg>
+                                <span>日报填报</span>
+                            </a>
+                        </div>
+                    }
+                    @if (User.IsInRole(AppRoles.Reviewer) || User.IsInRole(AppRoles.Admin) || User.IsInRole(FundRoles.Viewer))
+                    {
+                        <div class="sb-group">
+                            <div class="sb-label">资金报表</div>
+                            <a class="@NavClass(At("Fund", "Index"))" asp-controller="Fund" asp-action="Index" title="资金报表">
+                                <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="14" height="14" rx="2" /><path d="M6 14V9M10 14V6m4 8v-4" /></svg>
+                                <span>资金报表</span>
+                            </a>
+                            <a class="@NavClass(At("Fund", "History"))" asp-controller="Fund" asp-action="History" title="历史数据">
+                                <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7" /><path d="M10 6v4.4l3 1.8" /></svg>
+                                <span>历史数据</span>
+                            </a>
+                            @if (User.IsInRole(AppRoles.Admin))
+                            {
+                                <a class="@NavClass(At("Fund", "Import") || At("Fund", "Preview"))" asp-controller="Fund" asp-action="Import" title="资金导入">
+                                    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13V4" /><path d="M6.4 7.4 10 3.8l3.6 3.6" /><path d="M4 12.5V16h12v-3.5" /></svg>
+                                    <span>导入流水</span>
+                                </a>
+                                <a class="@NavClass(At("Fund", "Units"))" asp-action="Units" title="单位与账号">
+                                    <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="7" r="3.2" /><path d="M4 17c.8-3.2 3.2-4.8 6-4.8s5.2 1.6 6 4.8" /></svg>
+                                    <span>单位与账号</span>
+                                </a>
+                            }
+                        </div>
+                    }
                     @if (User.IsInRole(AppRoles.Admin))
                     {
                         <div class="sb-group">

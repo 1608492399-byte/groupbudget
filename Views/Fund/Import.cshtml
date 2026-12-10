@@ -1,0 +1,98 @@
+@model FundImportPageViewModel
+@{
+    ViewData["Title"] = "资金流水导入";
+    ViewData["BodyClass"] = "tool-body";
+}
+<link rel="stylesheet" href="~/css/fund.css" asp-append-version="true" />
+
+<div class="fund-head">
+    <div>
+        <h1 class="fund-title">资金流水导入</h1>
+        <p class="fund-sub">Excel 导入，三条规则在服务端校验；校验失败的行只进错误清单，不写入数据库</p>
+    </div>
+    <div class="fund-actions"><a class="btn btn-outline-dark btn-sm" asp-action="Index">返回资金报表</a></div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Model.Message))
+{
+    <div class="alert alert-info">@Model.Message</div>
+}
+@if (!string.IsNullOrWhiteSpace(Model.ErrorText))
+{
+    <div class="alert alert-warning"><pre class="mb-0 fund-errors">@Model.ErrorText</pre></div>
+}
+
+<section class="fund-card">
+    <div class="fund-card-head">
+        <div><h2>上传流水文件</h2><p>支持 .xls / .xlsx，最大 20 MB；按表头名称识别列，顺序可调整</p></div>
+        <a class="btn btn-sm btn-outline-dark" asp-action="DownloadTemplate">下载模板</a>
+    </div>
+    <form asp-action="Preview" method="post" enctype="multipart/form-data" class="fund-import-form">
+        <div class="fund-field">
+            <label for="file">Excel 文件</label>
+            <input id="file" name="file" type="file" accept=".xls,.xlsx" class="form-control" required />
+        </div>
+        <div class="fund-field">
+            <label for="sheetName">工作表（可留空自动识别）</label>
+            <input id="sheetName" name="sheetName" class="form-control" placeholder="资金流水" />
+        </div>
+        <div class="fund-field fund-filter-actions">
+            <button type="submit" class="btn btn-dark">上传并预览</button>
+        </div>
+    </form>
+    <div class="fund-rule-box">
+        <strong>校验规则</strong>
+        <ol>
+            <li>有摘要必须写金额；有金额必须写摘要。</li>
+            <li>涉及收费、预收必须填在「收款金额」列，不得填付款金额。</li>
+            <li>同一行只能填收款或付款其中一列；单位必须在资金单位清单中。</li>
+        </ol>
+        <p>重复上传不会重复记账：系统按「单位 + 日期 + 摘要 + 金额 + 凭证号」自动跳过已存在记录。</p>
+    </div>
+</section>
+
+<section class="fund-card">
+    <div class="fund-card-head"><div><h2>已配置资金单位</h2><p>@Model.Units.Count 个</p></div><a class="btn btn-sm btn-outline-dark" asp-action="Units">维护单位与账号</a></div>
+    <div class="fund-unit-tags">
+        @foreach (var unit in Model.Units)
+        {
+            <span class="fund-unit-tag"><i>@unit.Level</i>@unit.Name</span>
+        }
+        @if (Model.Units.Count == 0)
+        {
+            <span class="text-muted">尚未配置资金单位。</span>
+        }
+    </div>
+</section>
+
+<section class="fund-card">
+    <div class="fund-card-head"><div><h2>导入历史</h2><p>最近 30 批，含失败记录与错误清单</p></div></div>
+    <div class="table-responsive">
+        <table class="table table-sm fund-table align-middle mb-0">
+            <thead><tr><th>时间</th><th>文件</th><th>工作表</th><th class="text-end">总行</th><th class="text-end">成功</th><th class="text-end">失败</th><th>状态</th><th>操作人</th></tr></thead>
+            <tbody>
+                @foreach (var batch in Model.Batches)
+                {
+                    <tr>
+                        <td class="fund-nowrap">@batch.ImportedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                        <td title="@batch.FileName">@batch.FileName</td>
+                        <td>@batch.SheetName</td>
+                        <td class="text-end">@batch.TotalRows</td>
+                        <td class="text-end">@batch.SuccessRows</td>
+                        <td class="text-end">@batch.FailedRows</td>
+                        <td><span class="fund-status @(batch.Status == "成功" ? "ok" : "warn")">@batch.Status</span></td>
+                        <td>@batch.ImportedBy</td>
+                    </tr>
+                    @if (!string.IsNullOrWhiteSpace(batch.ErrorSummary))
+                    {
+                        <tr><td colspan="8"><details class="info-tip"><summary>查看错误清单</summary><pre class="fund-errors">@batch.ErrorSummary</pre></details></td></tr>
+                    }
+                }
+                @if (Model.Batches.Count == 0)
+                {
+                    <tr><td colspan="8" class="text-center text-muted py-4">尚无导入记录</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>

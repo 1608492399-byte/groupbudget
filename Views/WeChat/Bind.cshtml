@@ -1,0 +1,16 @@
+@{
+    ViewData["Title"] = "绑定微信";
+    Layout = "_AuthLayout";
+}
+<div class="auth-card">
+    <h1>绑定微信登录</h1>
+    <p class="auth-sub">首次使用微信扫码，需要将当前账号与微信身份绑定一次。绑定后即可用微信扫码登录。</p>
+    <form method="post" asp-action="BindConfirm">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="openId" value="@Model" />
+        <div class="auth-row">
+            <span>当前账号：<strong>@User.Identity?.Name</strong></span>
+        </div>
+        <button class="auth-submit" type="submit">确认绑定</button>
+    </form>
+</div>

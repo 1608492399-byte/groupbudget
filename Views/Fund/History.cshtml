@@ -1,0 +1,132 @@
+@model FundHistoryViewModel
+@using System.Globalization
+@{
+    ViewData["Title"] = "资金历史数据";
+    ViewData["BodyClass"] = "tool-body";
+    var inv = CultureInfo.GetCultureInfo("zh-CN");
+    string Money(decimal v) => v.ToString("N2", inv);
+}
+<link rel="stylesheet" href="~/css/fund.css" asp-append-version="true" />
+
+<div class="fund-head">
+    <div>
+        <h1 class="fund-title">历史数据</h1>
+        <p class="fund-sub">按年度归档查看，导入的原始流水逐笔可追溯</p>
+    </div>
+    <div class="fund-actions"><a class="btn btn-outline-dark btn-sm" asp-action="Index">返回资金报表</a></div>
+</div>
+
+<form method="get" class="fund-filter">
+    <div class="fund-field">
+        <label for="year">年度</label>
+        <select id="year" name="year" class="form-select form-select-sm" onchange="this.form.submit()">
+            @foreach (var year in Model.Years)
+            {
+                <option value="@year" selected="@(Model.SelectedYear == year)">@year 年</option>
+            }
+            @if (Model.Years.Count == 0)
+            {
+                <option value="@Model.SelectedYear" selected>@Model.SelectedYear 年</option>
+            }
+        </select>
+    </div>
+    <div class="fund-field">
+        <label for="boardId">板块</label>
+        <select id="boardId" name="boardId" class="form-select form-select-sm">
+            <option value="">全部板块</option>
+            @foreach (var unit in Model.Boards)
+            {
+                <option value="@unit.Id" selected="@(Model.BoardId == unit.Id)">@unit.Name</option>
+            }
+        </select>
+    </div>
+    <div class="fund-field">
+        <label for="companyId">公司 ID</label>
+        <input id="companyId" name="companyId" type="number" class="form-control form-control-sm" value="@Model.CompanyId" />
+    </div>
+    <div class="fund-field">
+        <label for="campusId">校区 ID</label>
+        <input id="campusId" name="campusId" type="number" class="form-control form-control-sm" value="@Model.CampusId" />
+    </div>
+    <div class="fund-field fund-filter-actions"><button type="submit" class="btn btn-dark btn-sm">查询</button></div>
+</form>
+
+<div class="fund-scope">当前范围：<strong>@Model.ScopeName</strong> · @Model.SelectedYear 年</div>
+
+<section class="fund-card">
+    <div class="fund-card-head"><div><h2>年度汇总</h2><p>收款、付款与净变动按自然年度归集</p></div></div>
+    <div class="table-responsive">
+        <table class="table table-sm fund-table align-middle mb-0">
+            <thead><tr><th>年度</th><th class="text-end">笔数</th><th class="text-end">收款合计</th><th class="text-end">付款合计</th><th class="text-end">净变动</th></tr></thead>
+            <tbody>
+                @foreach (var item in Model.YearSummaries)
+                {
+                    <tr class="@(item.Year == Model.SelectedYear ? "fund-row-active" : null)">
+                        <td><a asp-action="History" asp-route-year="@item.Year" asp-route-boardId="@Model.BoardId">@item.Year</a></td>
+                        <td class="text-end">@item.RowCount</td>
+                        <td class="text-end fund-money fund-up">@Money(item.Income)</td>
+                        <td class="text-end fund-money fund-down">@Money(item.Expense)</td>
+                        <td class="text-end fund-money">@Money(item.Net)</td>
+                    </tr>
+                }
+                @if (Model.YearSummaries.Count == 0)
+                {
+                    <tr><td colspan="5" class="text-center text-muted py-4">尚无历史资金数据</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="fund-card">
+    <div class="fund-card-head"><div><h2>@Model.SelectedYear 年月度汇总</h2><p>余额为当年累计</p></div></div>
+    <div class="table-responsive">
+        <table class="table table-sm fund-table align-middle mb-0">
+            <thead><tr><th>月份</th><th class="text-end">收款</th><th class="text-end">付款</th><th class="text-end">净变动</th><th class="text-end">累计余额</th></tr></thead>
+            <tbody>
+                @foreach (var point in Model.Monthly)
+                {
+                    <tr>
+                        <td>@point.Label</td>
+                        <td class="text-end fund-money fund-up">@Money(point.Income)</td>
+                        <td class="text-end fund-money fund-down">@Money(point.Expense)</td>
+                        <td class="text-end fund-money">@Money(point.Net)</td>
+                        <td class="text-end fund-money">@Money(point.Balance)</td>
+                    </tr>
+                }
+                @if (Model.Monthly.Count == 0)
+                {
+                    <tr><td colspan="5" class="text-center text-muted py-4">该年度没有资金流水</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="fund-card">
+    <div class="fund-card-head"><div><h2>@Model.SelectedYear 年流水明细</h2><p>来源文件与 Excel 行号一并保留，便于回查</p></div></div>
+    <div class="table-responsive">
+        <table class="table table-sm fund-table align-middle mb-0">
+            <thead><tr><th>日期</th><th>单位</th><th>摘要</th><th>类别</th><th class="text-end">收款</th><th class="text-end">付款</th><th class="text-end">余额</th><th>来源</th></tr></thead>
+            <tbody>
+                @foreach (var row in Model.Rows)
+                {
+                    <tr>
+                        <td class="fund-nowrap">@row.OccurredAt.ToString("yyyy-MM-dd")</td>
+                        <td>@row.UnitName</td>
+                        <td class="fund-summary" title="@row.Summary">@row.Summary</td>
+                        <td>@row.BusinessType</td>
+                        <td class="text-end fund-money fund-up">@(row.Income == 0 ? "—" : Money(row.Income))</td>
+                        <td class="text-end fund-money fund-down">@(row.Expense == 0 ? "—" : Money(row.Expense))</td>
+                        <td class="text-end fund-money">@Money(row.Balance)</td>
+                        <td class="fund-source" title="@row.ImportBatchName">第 @row.SourceRowNumber 行</td>
+                    </tr>
+                }
+                @if (Model.Rows.Count == 0)
+                {
+                    <tr><td colspan="8" class="text-center text-muted py-4">该年度没有资金流水</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>

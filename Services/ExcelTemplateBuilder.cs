@@ -58,6 +58,75 @@ public static class ExcelTemplateBuilder
         return ToBytes(workbook);
     }
 
+    /// <summary>资金流水模板列名，与 FundImportService 的解析逻辑严格一致。</summary>
+    public static readonly string[] FundHeaders =
+        { "单位名称", "日期", "摘要", "业务类别", "收款金额", "付款金额", "凭证号", "对方单位" };
+
+    /// <summary>资金流水导入模板：内置单位下拉与填写规则说明。</summary>
+    public static byte[] BuildFundTemplate(IEnumerable<FundUnit> units)
+    {
+        var unitList = units.Where(x => x.IsActive).ToList();
+        IWorkbook workbook = new XSSFWorkbook();
+        var sheet = workbook.CreateSheet("资金流水");
+        var headerStyle = CreateHeaderStyle(workbook);
+        var amountStyle = CreateAmountStyle(workbook);
+        var dateStyle = CreateDateStyle(workbook);
+
+        var header = sheet.CreateRow(0);
+        for (var i = 0; i < FundHeaders.Length; i++)
+        {
+            var cell = header.CreateCell(i);
+            cell.SetCellValue(FundHeaders[i]);
+            cell.CellStyle = headerStyle;
+        }
+        for (var i = 0; i < FundHeaders.Length; i++)
+            sheet.SetColumnWidth(i, i is 2 or 7 ? 30 * 256 : 16 * 256);
+
+        for (var rowIndex = 1; rowIndex <= 2000; rowIndex++)
+        {
+            var row = sheet.GetRow(rowIndex) ?? sheet.CreateRow(rowIndex);
+            row.CreateCell(1).CellStyle = dateStyle;
+            row.CreateCell(4).CellStyle = amountStyle;
+            row.CreateCell(5).CellStyle = amountStyle;
+        }
+
+        AddListValidation(sheet, 0, unitList.Select(x => x.Name).ToList(), 2000);
+        AddListValidation(sheet, 3, new[] { "收费", "预收", "其他收入", "付款", "其他" }, 2000);
+
+        var help = workbook.CreateSheet("填写说明");
+        help.SetColumnWidth(0, 18 * 256);
+        help.SetColumnWidth(1, 70 * 256);
+        var title = help.CreateRow(0);
+        title.CreateCell(0).SetCellValue("资金流水导入说明");
+        title.GetCell(0)!.CellStyle = headerStyle;
+        var lines = new (string Field, string Note)[]
+        {
+            ("单位名称", "必填。填板块 / 公司 / 校区名称或编码，必须与「资金单位」页面中的名称一致。"),
+            ("日期", "必填。YYYY-MM-DD 或 Excel 日期格式。"),
+            ("摘要", "必填。有摘要必须写金额，有金额必须写摘要。"),
+            ("业务类别", "收费 / 预收 / 其他收入 / 付款 / 其他。收费与预收只能填收款金额列。"),
+            ("收款金额", "收费、预收及其他收入填这里；与付款金额不能同行填写。"),
+            ("付款金额", "资金支出填这里；收费、预收不能填这里。"),
+            ("凭证号", "选填，便于与财务凭证核对。"),
+            ("对方单位", "选填。"),
+            ("校验规则", "① 有摘要必须写金额；② 有金额必须写摘要；③ 收费 / 预收必须填收款列。不合规的行只进错误清单，整批不会写入。")
+        };
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var row = help.CreateRow(i + 1);
+            row.CreateCell(0).SetCellValue(lines[i].Field);
+            row.CreateCell(1).SetCellValue(lines[i].Note);
+        }
+
+        var unitSheet = workbook.CreateSheet("资金单位清单");
+        unitSheet.SetColumnWidth(0, 30 * 256);
+        unitSheet.CreateRow(0).CreateCell(0).SetCellValue("单位名称（可复制到数据表）");
+        for (var i = 0; i < unitList.Count; i++)
+            unitSheet.CreateRow(i + 1).CreateCell(0).SetCellValue(unitList[i].Name);
+
+        return ToBytes(workbook);
+    }
+
     public static byte[] BuildMappingTemplate(IEnumerable<Subject> subjects)
     {
         var subjectList = subjects.ToList();

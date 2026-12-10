@@ -1,0 +1,68 @@
+@model GroupBudget.ViewModels.DailyReviewViewModel
+@{
+    ViewData["Title"] = "日报复核";
+    Layout = "_Layout";
+}
+<link rel="stylesheet" href="~/css/fund.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/daily.css" asp-append-version="true" />
+<div class="sheet-page">
+    <div class="page-head">
+        <div>
+            <h1>日报复核 <span class="page-sub">@Model.Report.ReportDate.ToString("yyyy-MM-dd")</span></h1>
+            <p class="page-sub">状态：@Model.Report.Status ｜ 明细 @Model.TotalRows 行 ｜ 已填 @Model.FilledRows 行 ｜ 未解决问题 @Model.Issues.Count 条</p>
+        </div>
+        <a class="btn" asp-action="Fill" asp-route-id="@Model.Report.Id">打开明细</a>
+    </div>
+
+    <div class="fund-card">
+        <h3>上交记录</h3>
+        @if (!Model.Submissions.Any())
+        {
+            <div class="fund-empty">尚无上交记录。</div>
+        }
+        else
+        {
+            <table class="fund-table">
+                <thead><tr><th>上交人</th><th>时间</th><th>状态</th><th>说明</th><th>复核意见</th></tr></thead>
+                <tbody>
+                    @foreach (var s in Model.Submissions)
+                    {
+                        <tr>
+                            <td>@s.SubmitterName</td>
+                            <td class="num">@s.SubmittedAt.ToString("MM-dd HH:mm")</td>
+                            <td><span class="fund-badge">@s.Status</span></td>
+                            <td>@s.Note</td>
+                            <td>@s.ReviewNote</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+
+    @if (Model.Issues.Any())
+    {
+        <div class="fund-card">
+            <h3>未解决问题</h3>
+            <ul>
+                @foreach (var issue in Model.Issues)
+                {
+                    <li><span class="fund-badge @(issue.Level == DailyIssueLevel.Error ? "fund-bad" : "")">@issue.Level</span> 源表第 @issue.SourceRowNumber 行：@issue.Message</li>
+                }
+            </ul>
+        </div>
+    }
+
+    @if (Model.Report.Status == DailyReportStatus.Submitted)
+    {
+        <div class="fund-card">
+            <h3>退回重填</h3>
+            <form method="post" asp-action="Return">
+                <input type="hidden" name="id" value="@Model.Report.Id" />
+                @Html.AntiForgeryToken()
+                <textarea name="reason" required placeholder="请填写退回原因，填报人可见" rows="3"></textarea>
+                <button class="btn btn-dark" type="submit">退回重填</button>
+            </form>
+        </div>
+    }
+</div>

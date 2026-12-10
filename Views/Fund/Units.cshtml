@@ -1,0 +1,131 @@
+@model FundUnitsViewModel
+@using System.Globalization
+@{
+    ViewData["Title"] = "资金单位与账号";
+    ViewData["BodyClass"] = "tool-body";
+}
+<link rel="stylesheet" href="~/css/fund.css" asp-append-version="true" />
+
+<div class="fund-head">
+    <div>
+        <h1 class="fund-title">资金单位与账号</h1>
+        <p class="fund-sub">集团 → 板块 → 公司 → 校区；账号绑定单位后只能查看本单位及下级资金数据</p>
+    </div>
+    <div class="fund-actions"><a class="btn btn-outline-dark btn-sm" asp-action="Index">返回资金报表</a></div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Model.Message))
+{
+    <div class="alert alert-info">@Model.Message</div>
+}
+
+@if (!string.IsNullOrWhiteSpace(Model.OneTimePassword))
+{
+    <div class="fund-onetime">
+        <div class="fw-bold mb-1">初始密码仅显示这一次，请立即复制给该单位</div>
+        <div class="fund-onetime-row">
+            <code id="fundPwd">@Model.OneTimePassword</code>
+            <button type="button" class="btn btn-sm btn-dark" onclick="navigator.clipboard.writeText(document.getElementById('fundPwd').textContent)">复制</button>
+        </div>
+        <div class="small mt-1">账号：@Model.CreatedAccountEmail · 离开本页后无法再查看该密码，可在管理端重置。</div>
+    </div>
+}
+
+<section class="fund-card">
+    <div class="fund-card-head"><div><h2>组织清单</h2><p>共 @Model.Units.Count 个节点</p></div></div>
+    <div class="table-responsive">
+        <table class="table table-sm fund-table align-middle mb-0">
+            <thead><tr><th>层级</th><th>名称</th><th>编码</th><th>上级</th><th class="text-end">排序</th><th>状态</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var unit in Model.Units)
+                {
+                    <tr>
+                        <td><span class="fund-level level-@unit.Level">@unit.Level</span></td>
+                        <td class="fw-semibold">@unit.Name</td>
+                        <td><code>@unit.Code</code></td>
+                        <td>@(Model.Units.FirstOrDefault(x => x.Id == unit.ParentId)?.Name ?? "—")</td>
+                        <td class="text-end">@unit.SortOrder</td>
+                        <td><span class="fund-status @(unit.IsActive ? "ok" : "warn")">@(unit.IsActive ? "启用" : "停用")</span></td>
+                        <td>
+                            <form asp-action="ToggleUnit" method="post">
+                                <input type="hidden" name="id" value="@unit.Id" />
+                                <button type="submit" class="btn btn-link btn-sm">@(unit.IsActive ? "停用" : "启用")</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="fund-card">
+    <div class="fund-card-head"><div><h2>新增单位</h2><p>编码唯一；名称用于 Excel 导入匹配，请保持唯一且与实际一致</p></div></div>
+    <form asp-action="SaveUnit" method="post" class="fund-form-grid">
+        <div class="fund-field">
+            <label>层级</label>
+            <select name="level" class="form-select form-select-sm" required>
+                <option value="板块">板块</option>
+                <option value="公司">公司</option>
+                <option value="校区">校区</option>
+                <option value="集团">集团</option>
+            </select>
+        </div>
+        <div class="fund-field"><label>名称</label><input name="name" class="form-control form-control-sm" maxlength="200" required /></div>
+        <div class="fund-field"><label>编码</label><input name="code" class="form-control form-control-sm" maxlength="50" placeholder="F001" required /></div>
+        <div class="fund-field">
+            <label>上级单位</label>
+            <select name="parentId" class="form-select form-select-sm">
+                <option value="">无（顶层）</option>
+                @foreach (var unit in Model.Units)
+                {
+                    <option value="@unit.Id">@unit.Name（@unit.Level）</option>
+                }
+            </select>
+        </div>
+        <div class="fund-field"><label>排序</label><input name="sortOrder" type="number" class="form-control form-control-sm" value="0" /></div>
+        <div class="fund-field fund-filter-actions"><button type="submit" class="btn btn-dark btn-sm">新增</button></div>
+    </form>
+</section>
+
+<section class="fund-card">
+    <div class="fund-card-head"><div><h2>单位账号</h2><p>每个单位一个账号，密码不明文存储</p></div></div>
+    <div class="table-responsive">
+        <table class="table table-sm fund-table align-middle mb-0">
+            <thead><tr><th>登录邮箱</th><th>绑定单位</th><th>层级</th><th>角色</th></tr></thead>
+            <tbody>
+                @foreach (var account in Model.Accounts)
+                {
+                    <tr>
+                        <td>@account.Email</td>
+                        <td class="fw-semibold">@account.UnitName</td>
+                        <td><span class="fund-level level-@account.UnitLevel">@account.UnitLevel</span></td>
+                        <td>资金查看员</td>
+                    </tr>
+                }
+                @if (Model.Accounts.Count == 0)
+                {
+                    <tr><td colspan="4" class="text-center text-muted py-4">尚未创建资金账号</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="fund-card">
+    <div class="fund-card-head"><div><h2>创建单位账号</h2><p>创建成功后显示一次初始密码；单位登录后仅能查看本单位及下级资金报表</p></div></div>
+    <form asp-action="CreateAccount" method="post" class="fund-form-grid">
+        <div class="fund-field"><label>登录邮箱</label><input name="email" type="email" class="form-control form-control-sm" required /></div>
+        <div class="fund-field">
+            <label>绑定单位</label>
+            <select name="fundUnitId" class="form-select form-select-sm" required>
+                <option value="">请选择单位</option>
+                @foreach (var unit in Model.AssignableUnits)
+                {
+                    <option value="@unit.Id">@unit.Name（@unit.Level）</option>
+                }
+            </select>
+        </div>
+        <div class="fund-field fund-filter-actions"><button type="submit" class="btn btn-dark btn-sm">创建账号</button></div>
+    </form>
+</section>
