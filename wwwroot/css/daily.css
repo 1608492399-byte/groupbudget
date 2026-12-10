@@ -20,3 +20,112 @@
 .row-issue { color: #b42318; font-size: 11px; white-space: normal; max-width: 260px; margin-top: 2px; }
 .fund-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .fund-actions form { margin: 0; }
+
+/* ===== 复刻在线表格：完整列 + 公司分组 + 小计/合计 + 固定表头 ===== */
+.daily-sheet-wrap {
+    overflow: auto;
+    max-height: calc(100vh - 260px);
+    border: 1px solid #e5e8ec;
+    border-radius: 10px;
+}
+.daily-sheet {
+    min-width: 1900px;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 12px;
+}
+/* 表头固定 */
+.daily-sheet thead th {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: #f6f8fa;
+    border-bottom: 2px solid #d8dde3;
+    font-weight: 600;
+    color: #3a424d;
+    white-space: nowrap;
+    padding: 9px 8px;
+}
+/* 前两列横向固定，滚动时始终可见 */
+.daily-sheet .col-src {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    background: #fff;
+    min-width: 52px;
+    max-width: 52px;
+    text-align: center;
+    color: #8a929d;
+}
+.daily-sheet thead .col-src { z-index: 4; background: #f6f8fa; }
+.daily-sheet .col-company {
+    position: sticky;
+    left: 52px;
+    z-index: 2;
+    background: #fff;
+    min-width: 200px;
+    max-width: 200px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.daily-sheet thead .col-company { z-index: 4; background: #f6f8fa; }
+.daily-sheet tr:hover .col-src,
+.daily-sheet tr:hover .col-company { background: #f8fafc; }
+
+.daily-sheet .col-bank { min-width: 140px; max-width: 140px; }
+.daily-sheet .col-summary { min-width: 220px; max-width: 220px; }
+.daily-sheet .col-bankfull { min-width: 200px; max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+.daily-sheet .col-op { min-width: 72px; }
+
+/* 公司分组标题行 */
+.daily-sheet tr.group-head td {
+    background: #eef3f8;
+    border-top: 2px solid #d8e2ee;
+    border-bottom: 1px solid #dfe7f0;
+    font-weight: 600;
+    color: #1f2937;
+    padding: 8px;
+}
+.daily-sheet tr.group-head .group-name { font-size: 13px; }
+.daily-sheet tr.group-head .group-seg {
+    margin-left: 8px;
+    font-size: 11px;
+    font-weight: 400;
+    color: #0a58ca;
+    background: #e3eefc;
+    padding: 1px 7px;
+    border-radius: 10px;
+}
+.daily-sheet tr.group-head .group-cnt {
+    margin-left: 8px;
+    font-size: 11px;
+    font-weight: 400;
+    color: #767e89;
+}
+.daily-sheet tr.group-head .group-subtotal-label {
+    text-align: right;
+    color: #767e89;
+    font-weight: 400;
+    font-size: 11px;
+}
+.daily-sheet tr.group-head td.num { color: #1f2937; }
+
+/* 原表自带的人工汇总行 */
+.daily-sheet tr.row-company-total td { background: #fbfcfe; font-weight: 600; color: #2a3340; }
+
+/* 集团合计行（固定在底部） */
+.daily-sheet tfoot .grand-total td {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    background: #11161b;
+    color: #fff;
+    font-weight: 600;
+    padding: 10px 8px;
+    border-top: 2px solid #11161b;
+}
+.daily-sheet tfoot .grand-total td.num { font-variant-numeric: tabular-nums; }
+
+.daily-empty-cell { text-align: center; color: #767e89; padding: 40px 0 !important; }
+

@@ -4,6 +4,7 @@
     ViewData["Title"] = "日报填报 - " + Model.Report.ReportDate.ToString("yyyy-MM-dd");
     Layout = "_Layout";
     var issuesByRow = Model.Issues.GroupBy(x => x.DailyReportRowId).ToDictionary(x => x.Key, x => x.ToList());
+    var editableByStatus = Model.Report.Status == DailyReportStatus.Open || Model.Report.Status == DailyReportStatus.Returned;
 }
 <link rel="stylesheet" href="~/css/fund.css" asp-append-version="true" />
 <link rel="stylesheet" href="~/css/daily.css" asp-append-version="true" />
@@ -11,7 +12,7 @@
     <div class="page-head">
         <div>
             <h1>日报填报 <span class="page-sub">@Model.Report.ReportDate.ToString("yyyy-MM-dd")</span></h1>
-            <p class="page-sub">状态：@Model.Report.Status ｜ 共 @Model.Rows.Count 行 ｜ 已填 @Model.Rows.Count(x => x.Status != DailyRowStatus.Pending) 行</p>
+            <p class="page-sub">状态：@Model.Report.Status ｜ 共 @Model.Rows.Count 行 ｜ 已填 @Model.Rows.Count(x => x.Status != DailyRowStatus.Pending) 行 ｜ 公司 @Model.Groups.Count 家</p>
         </div>
         <div class="fund-actions">
             <a class="btn" asp-action="Index">返回列表</a>
@@ -67,76 +68,146 @@
                 </select>
             </label>
         </form>
-        <span class="fund-hint">修改后点该行“保存”，系统会自动重新检查。</span>
+        <span class="fund-hint">修改后点该行“保存”，系统会自动重新检查。表头已固定，可左右滚动查看全部列。</span>
     </div>
 
     @Html.AntiForgeryToken()
-    <div class="fund-card fund-table-wrap">
-        <table class="fund-table daily-table">
+    <div class="fund-card fund-table-wrap daily-sheet-wrap">
+        <table class="fund-table daily-table daily-sheet">
             <thead>
                 <tr>
-                    <th>源行</th><th>归属单位</th><th>银行/摘要</th><th>摘要</th>
-                    <th>收款</th><th>付款</th><th>上期余额</th><th>本期余额</th><th>状态</th><th></th>
+                    <th class="col-src">源行</th>
+                    <th class="col-company">公司名称</th>
+                    <th class="col-bank">银行简称</th>
+                    <th class="col-summary">摘要</th>
+                    <th class="num">收款</th>
+                    <th class="num">付款</th>
+                    <th class="num">上期余额</th>
+                    <th class="num">本期余额</th>
+                    <th class="num">可用余额</th>
+                    <th class="num">不可用余额</th>
+                    <th>账户性质</th>
+                    <th>账户用途</th>
+                    <th>收付频率</th>
+                    <th>归属板块</th>
+                    <th class="col-bankfull">银行全称</th>
+                    <th>状态</th>
+                    <th class="col-op"></th>
                 </tr>
             </thead>
             <tbody>
-                @foreach (var row in Model.Rows)
+                @if (!Model.Groups.Any())
                 {
-                    var rowIssues = issuesByRow.ContainsKey(row.Id) ? issuesByRow[row.Id] : new List<DailyReportCheck>();
-                    var editable = !row.IsLocked && (Model.Scope.CanSeeAll || Model.Report.Status == DailyReportStatus.Open || Model.Report.Status == DailyReportStatus.Returned);
-                    <tr class="@(rowIssues.Any(x => x.Level == DailyIssueLevel.Error) ? "row-error" : "")">
-                        <td class="num">@row.SourceRowNumber</td>
-                        <td class="unit">@row.Company</td>
-                        <td class="unit">@row.BankBrief</td>
-                        <td>
-                            @if (editable)
+                    <tr><td colspan="17" class="daily-empty-cell">当前筛选条件下没有数据。</td></tr>
+                }
+                @foreach (var g in Model.Groups)
+                {
+                    <tr class="group-head">
+                        <td colspan="4">
+                            <span class="group-name">@g.Company</span>
+                            @if (!string.IsNullOrWhiteSpace(g.Segment))
                             {
-                                <input data-f="Summary" value="@row.Summary" maxlength="300" />
+                                <span class="group-seg">@g.Segment</span>
                             }
-                            else
-                            {
-                                <span>@row.Summary</span>
-                            }
-                            @if (rowIssues.Any())
-                            {
-                                <div class="row-issue">@rowIssues.Select(x => x.Message).First()</div>
-                            }
+                            <span class="group-cnt">@g.Rows.Count 行</span>
                         </td>
-                        <td class="num">
-                            @if (editable) { <input data-f="Receipt" class="money" value="@row.Receipt.ToString("0.00")" /> }
-                            else { <span>@row.Receipt.ToString("N2")</span> }
-                        </td>
-                        <td class="num">
-                            @if (editable) { <input data-f="Payment" class="money" value="@row.Payment.ToString("0.00")" /> }
-                            else { <span>@row.Payment.ToString("N2")</span> }
-                        </td>
-                        <td class="num">
-                            @if (editable) { <input data-f="OpeningBalance" class="money" value="@row.OpeningBalance.ToString("0.00")" /> }
-                            else { <span>@row.OpeningBalance.ToString("N2")</span> }
-                        </td>
-                        <td class="num">
-                            @if (editable) { <input data-f="ClosingBalance" class="money" value="@row.ClosingBalance.ToString("0.00")" /> }
-                            else { <span>@row.ClosingBalance.ToString("N2")</span> }
-                        </td>
-                        <td><span class="fund-badge">@row.Status</span></td>
-                        <td>
-                            @if (editable)
-                            {
-                                <button type="button" class="btn btn-sm save-row" data-id="@row.Id">保存</button>
-                            }
-                            else
-                            {
-                                <span class="fund-hint">已锁定</span>
-                            }
-                        </td>
+                        <td class="num">@g.Subtotal.Receipt.ToString("N2")</td>
+                        <td class="num">@g.Subtotal.Payment.ToString("N2")</td>
+                        <td class="num">@g.Subtotal.OpeningBalance.ToString("N2")</td>
+                        <td class="num">@g.Subtotal.ClosingBalance.ToString("N2")</td>
+                        <td class="num">@g.Subtotal.AvailableBalance.ToString("N2")</td>
+                        <td class="num">@g.Subtotal.UnavailableBalance.ToString("N2")</td>
+                        <td colspan="7" class="group-subtotal-label">小计</td>
                     </tr>
+                    @foreach (var row in g.Rows)
+                    {
+                        var rowIssues = issuesByRow.ContainsKey(row.Id) ? issuesByRow[row.Id] : new List<DailyReportCheck>();
+                        var editable = !row.IsLocked && (Model.Scope.CanSeeAll || editableByStatus);
+                        var isSummaryRow = row.RowKind == "公司汇总";
+                        <tr class="@(rowIssues.Any(x => x.Level == DailyIssueLevel.Error) ? "row-error" : "") @(isSummaryRow ? "row-company-total" : "")">
+                            <td class="num col-src">@row.SourceRowNumber</td>
+                            <td class="col-company" title="@row.Company">@row.Company</td>
+                            <td class="col-bank">
+                                @if (editable && !isSummaryRow) { <input data-f="BankBrief" value="@row.BankBrief" maxlength="120" /> }
+                                else { <span>@row.BankBrief</span> }
+                            </td>
+                            <td class="col-summary">
+                                @if (editable && !isSummaryRow)
+                                {
+                                    <input data-f="Summary" value="@row.Summary" maxlength="300" />
+                                }
+                                else
+                                {
+                                    <span>@row.Summary</span>
+                                }
+                                @if (rowIssues.Any())
+                                {
+                                    <div class="row-issue">@rowIssues.Select(x => x.Message).First()</div>
+                                }
+                            </td>
+                            <td class="num">
+                                @if (editable && !isSummaryRow) { <input data-f="Receipt" class="money" value="@row.Receipt.ToString("0.00")" /> }
+                                else { <span>@row.Receipt.ToString("N2")</span> }
+                            </td>
+                            <td class="num">
+                                @if (editable && !isSummaryRow) { <input data-f="Payment" class="money" value="@row.Payment.ToString("0.00")" /> }
+                                else { <span>@row.Payment.ToString("N2")</span> }
+                            </td>
+                            <td class="num">
+                                @if (editable && !isSummaryRow) { <input data-f="OpeningBalance" class="money" value="@row.OpeningBalance.ToString("0.00")" /> }
+                                else { <span>@row.OpeningBalance.ToString("N2")</span> }
+                            </td>
+                            <td class="num">
+                                @if (editable && !isSummaryRow) { <input data-f="ClosingBalance" class="money" value="@row.ClosingBalance.ToString("0.00")" /> }
+                                else { <span>@row.ClosingBalance.ToString("N2")</span> }
+                            </td>
+                            <td class="num">
+                                @if (editable && !isSummaryRow) { <input data-f="AvailableBalance" class="money" value="@row.AvailableBalance.ToString("0.00")" /> }
+                                else { <span>@row.AvailableBalance.ToString("N2")</span> }
+                            </td>
+                            <td class="num"><span>@row.UnavailableBalance.ToString("N2")</span></td>
+                            <td>
+                                @if (editable && !isSummaryRow) { <input data-f="AccountNature" value="@row.AccountNature" maxlength="50" /> }
+                                else { <span>@row.AccountNature</span> }
+                            </td>
+                            <td>
+                                @if (editable && !isSummaryRow) { <input data-f="AccountPurpose" value="@row.AccountPurpose" maxlength="120" /> }
+                                else { <span>@row.AccountPurpose</span> }
+                            </td>
+                            <td>
+                                @if (editable && !isSummaryRow) { <input data-f="Frequency" value="@row.Frequency" maxlength="50" /> }
+                                else { <span>@row.Frequency</span> }
+                            </td>
+                            <td>@row.Segment</td>
+                            <td class="col-bankfull" title="@row.BankFullName">@row.BankFullName</td>
+                            <td><span class="fund-badge">@row.Status</span></td>
+                            <td class="col-op">
+                                @if (editable && !isSummaryRow)
+                                {
+                                    <button type="button" class="btn btn-sm save-row" data-id="@row.Id">保存</button>
+                                }
+                                else
+                                {
+                                    <span class="fund-hint">@(isSummaryRow ? "汇总" : "已锁定")</span>
+                                }
+                            </td>
+                        </tr>
+                    }
                 }
             </tbody>
+            <tfoot>
+                <tr class="grand-total">
+                    <td colspan="4">集团合计（@Model.Groups.Count 家公司 / @Model.Rows.Count 行）</td>
+                    <td class="num">@Model.Totals.Receipt.ToString("N2")</td>
+                    <td class="num">@Model.Totals.Payment.ToString("N2")</td>
+                    <td class="num">@Model.Totals.OpeningBalance.ToString("N2")</td>
+                    <td class="num">@Model.Totals.ClosingBalance.ToString("N2")</td>
+                    <td class="num">@Model.Totals.AvailableBalance.ToString("N2")</td>
+                    <td class="num">@Model.Totals.UnavailableBalance.ToString("N2")</td>
+                    <td colspan="7"></td>
+                </tr>
+            </tfoot>
         </table>
-        @if (!Model.Rows.Any())
-        {
-            <div class="fund-empty">当前筛选条件下没有数据。</div>
-        }
     </div>
 </div>
 

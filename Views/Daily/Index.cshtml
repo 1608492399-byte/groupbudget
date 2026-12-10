@@ -12,7 +12,21 @@
             <h1>日报填报</h1>
             <p class="page-sub">按权限填写当日底稿，检查无误后上交。历史数据可随时回看。</p>
         </div>
+        @if (Model.Scope.IsAdmin)
+        {
+            <div class="fund-actions">
+                <form method="post" asp-action="CreateToday" onsubmit="return confirm('将按最近一份日报的账户结构新建今天的日报，确定继续？')">
+                    @Html.AntiForgeryToken()
+                    <button class="btn btn-primary" type="submit">＋ 新建今日日报</button>
+                </form>
+            </div>
+        }
     </div>
+
+    @if (!string.IsNullOrEmpty(Model.Error))
+    {
+        <div class="fund-alert err">@Model.Error</div>
+    }
 
     <div class="fund-toolbar">
         <form method="get" class="fund-filter">

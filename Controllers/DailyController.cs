@@ -65,7 +65,7 @@ public sealed class DailyController : AppControllerBase
         return scope;
     }
 
-    public async Task<IActionResult> Index(int? year)
+    public async Task<IActionResult> Index(int? year, string? error)
     {
         var scope = await ScopeAsync();
         var query = Db.DailyReports.AsNoTracking();
@@ -78,7 +78,7 @@ public sealed class DailyController : AppControllerBase
         var allYears = await Db.DailyReports.Select(x => x.ReportDate.Year).Distinct().OrderByDescending(x => x).ToListAsync();
         return View(new DailyListViewModel
         {
-            Reports = reports, Scope = scope, Year = year, Years = allYears
+            Reports = reports, Scope = scope, Year = year, Years = allYears, Error = error
         });
     }
 
@@ -108,12 +108,47 @@ public sealed class DailyController : AppControllerBase
         var submissions = await Db.DailyReportSubmissions.AsNoTracking()
             .Where(x => x.DailyReportId == id).OrderByDescending(x => x.SubmittedAt).ToListAsync();
 
+        // 按公司分组（保持源表行序），并计算每组小计与全表合计。
+        // 「公司汇总」行是原表的人工汇总，只用于展示，不计入小计，避免重复累加。
+        var groups = rows
+            .GroupBy(x => string.IsNullOrWhiteSpace(x.Company) ? "（未标注公司）" : x.Company.Trim())
+            .Select(g => new DailyGroup
+            {
+                Company = g.Key,
+                Segment = g.Select(x => x.Segment).FirstOrDefault(s => !string.IsNullOrWhiteSpace(s)),
+                Rows = g.OrderBy(x => x.SourceRowNumber).ToList(),
+                Subtotal = SumRows(g)
+            })
+            .OrderBy(g => g.Rows.Min(x => x.SourceRowNumber))
+            .ToList();
+
         return View(new DailyFillViewModel
         {
             Report = report, Scope = scope, Rows = rows, Issues = issues,
             Submissions = submissions, Units = units, UnitFilter = unitFilter,
-            Message = message, Error = error
+            Message = message, Error = error,
+            Groups = groups,
+            Totals = SumRows(rows)
         });
+    }
+
+    /// <summary>
+    /// 按原表结构汇总：余额取自「公司汇总」行（明细行余额为 0，累加会丢数），
+    /// 收付款取自「资金流水」行（公司汇总行的收付是重复汇总，再累加会翻倍）。
+    /// </summary>
+    private static DailyTotals SumRows(IEnumerable<DailyReportRow> rows)
+    {
+        var list = rows as IList<DailyReportRow> ?? rows.ToList();
+        return new DailyTotals
+        {
+            OpeningBalance = list.Where(x => x.RowKind == "公司汇总").Sum(x => x.OpeningBalance),
+            ClosingBalance = list.Where(x => x.RowKind == "公司汇总").Sum(x => x.ClosingBalance),
+            AvailableBalance = list.Where(x => x.RowKind == "公司汇总").Sum(x => x.AvailableBalance),
+            UnavailableBalance = list.Where(x => x.RowKind == "公司汇总").Sum(x => x.UnavailableBalance),
+            Receipt = list.Where(x => x.RowKind == "资金流水").Sum(x => x.Receipt),
+            Payment = list.Where(x => x.RowKind == "资金流水").Sum(x => x.Payment),
+            CashFlow = list.Where(x => x.RowKind == "资金流水").Sum(x => x.CashFlow)
+        };
     }
 
     [HttpPost]
@@ -188,6 +223,87 @@ public sealed class DailyController : AppControllerBase
         WriteLog("日报上交", report.ReportDate.ToString("yyyy-MM-dd"), note);
         await Db.SaveChangesAsync();
         return RedirectToAction(nameof(Fill), new { id, message = "已上交，等待管理员复核" });
+    }
+
+    /// <summary>
+    /// 新建当天日报：从最近一份日报复制账户结构（公司、银行、账户性质等），
+    /// 上期余额取上一日报的「本期余额」，收付款清零，状态置为「填报中」且不锁定。
+    /// 若当天日报已存在，直接跳转到该日报。
+    /// </summary>
+    [HttpPost]
+    [Authorize(Roles = AppRoles.Admin)]
+    public async Task<IActionResult> CreateToday(string? date)
+    {
+        var target = DateTime.TryParse(date, out var d) ? d.Date : DateTime.Today;
+        var exists = await Db.DailyReports.FirstOrDefaultAsync(x => x.ReportDate.Date == target);
+        if (exists != null)
+            return RedirectToAction(nameof(Fill), new { id = exists.Id, message = "当天日报已存在，已为你打开" });
+
+        // 找最近一份有行的日报作为模板
+        var template = await Db.DailyReports.AsNoTracking()
+            .Where(x => x.Rows.Any())
+            .OrderByDescending(x => x.ReportDate).FirstOrDefaultAsync();
+        if (template == null)
+            return RedirectToAction(nameof(Index), new { error = "没有可复制的历史日报，无法新建" });
+
+        var templateRows = await Db.DailyReportRows.AsNoTracking()
+            .Where(x => x.DailyReportId == template.Id)
+            .OrderBy(x => x.SourceRowNumber).ToListAsync();
+
+        var report = new DailyReport
+        {
+            ReportDate = target,
+            Status = DailyReportStatus.Open,
+            CreatedBy = User.Identity?.Name,
+            CreatedAt = DateTime.Now,
+            TotalRows = templateRows.Count,
+            FilledRows = 0,
+            IssueRows = 0,
+            Remark = $"由 {template.ReportDate:yyyy-MM-dd} 复制生成"
+        };
+        Db.DailyReports.Add(report);
+        await Db.SaveChangesAsync();
+
+        foreach (var src in templateRows)
+        {
+            Db.DailyReportRows.Add(new DailyReportRow
+            {
+                DailyReportId = report.Id,
+                FundUnitId = src.FundUnitId,
+                Company = src.Company,
+                BankBrief = src.BankBrief,
+                RowKind = src.RowKind,
+                // 上期余额接上一日本期余额（汇总行同理），本期余额初始化为同一值，收付款为 0 时保持平衡
+                OpeningBalance = src.ClosingBalance,
+                Summary = null,
+                Receipt = 0m,
+                Payment = 0m,
+                CashFlow = 0m,
+                ClosingBalance = src.ClosingBalance,
+                AvailableBalance = src.AvailableBalance,
+                AvailableDetail = src.AvailableDetail,
+                UnavailableBalance = src.UnavailableBalance,
+                AccountNature = src.AccountNature,
+                AccountPurpose = src.AccountPurpose,
+                AccountStatus = src.AccountStatus,
+                Frequency = src.Frequency,
+                Segment = src.Segment,
+                DistributionRank = src.DistributionRank,
+                DistributionAvailable = src.DistributionAvailable,
+                DistributionUnavailable = src.DistributionUnavailable,
+                BankFullName = src.BankFullName,
+                Bank = src.Bank,
+                Branch = src.Branch,
+                AccountCount = src.AccountCount,
+                IsPayroll = src.IsPayroll,
+                SourceRowNumber = src.SourceRowNumber,
+                Status = DailyRowStatus.Pending,
+                IsLocked = false
+            });
+        }
+        await Db.SaveChangesAsync();
+        WriteLog("新建日报", target.ToString("yyyy-MM-dd"), $"复制自 {template.ReportDate:yyyy-MM-dd}");
+        return RedirectToAction(nameof(Fill), new { id = report.Id, message = $"已按 {template.ReportDate:yyyy-MM-dd} 的账户结构新建 {target:yyyy-MM-dd} 日报，可直接填报" });
     }
 
     [Authorize(Roles = AppRoles.Admin)]
