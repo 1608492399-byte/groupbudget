@@ -118,6 +118,14 @@ public class DailyReportRow
     [MaxLength(200)]
     public string? AvailableDetail { get; set; }
 
+    /// <summary>本期余额明细（账户级，源表「本期余额明细」列，元）。</summary>
+    [Precision(18, 2)]
+    public decimal ClosingDetail { get; set; }
+
+    /// <summary>可用余额明细（账户级数值版，用于按账户/银行聚合）。</summary>
+    [Precision(18, 2)]
+    public decimal AvailableDetailAmount { get; set; }
+
     [Precision(18, 2)]
     public decimal UnavailableBalance { get; set; }
 

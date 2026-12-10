@@ -127,6 +127,7 @@ public sealed class FundController : AppControllerBase
 
         var model = new FundReportViewModel
         {
+            Balance = await BuildBalanceAsync(scopeIds, units),
             Units = units,
             Boards = boards,
             Companies = companies,
@@ -520,6 +521,83 @@ public sealed class FundController : AppControllerBase
     }
 
     // ---------------------------------------------------------------- 内部方法
+
+    /// <summary>最新一期日报的余额快照：账户行余额（本期/可用/不可用）+ 资金分布与银行标签。</summary>
+    private async Task<FundBalanceViewModel> BuildBalanceAsync(HashSet<int> scopeIds, List<FundUnit> units)
+    {
+        var vm = new FundBalanceViewModel();
+        var latest = await Db.DailyReports.AsNoTracking()
+            .OrderByDescending(x => x.ReportDate)
+            .Select(x => (DateTime?)x.ReportDate)
+            .FirstOrDefaultAsync();
+        if (latest is null) return vm;
+        vm.AsOfDate = latest;
+
+        var includeAll = User.IsInRole(AppRoles.Admin) || User.IsInRole(AppRoles.Reviewer);
+        var rows = await Db.DailyReportRows.AsNoTracking()
+            .Where(x => x.Report.ReportDate == latest.Value
+                        && x.BankBrief != null && x.BankBrief != ""
+                        && (x.Company == null || !x.Company.StartsWith("合计")))
+            .Select(x => new
+            {
+                x.FundUnitId, x.Company, x.BankBrief, x.AccountNature, x.DistributionRank,
+                x.Segment, x.ClosingDetail, x.AvailableDetailAmount, x.UnavailableBalance
+            })
+            .ToListAsync();
+
+        rows = rows.Where(x => x.FundUnitId.HasValue
+                ? scopeIds.Contains(x.FundUnitId.Value)
+                : includeAll)
+            .ToList();
+
+        var unitNames = units.ToDictionary(x => x.Id, x => x.Name);
+        vm.Units = rows
+            .GroupBy(x => x.FundUnitId)
+            .Select(g => new FundBalanceUnitRow
+            {
+                UnitId = g.Key,
+                UnitName = g.Key.HasValue && unitNames.TryGetValue(g.Key.Value, out var name)
+                    ? name : (g.First().Company ?? "未归属单位"),
+                Segment = g.Select(x => x.Segment).FirstOrDefault(s => !string.IsNullOrWhiteSpace(s)),
+                Accounts = g
+                    .OrderByDescending(x => x.ClosingDetail)
+                    .Select(x => new FundBalanceAccountRow
+                    {
+                        Bank = x.BankBrief ?? string.Empty,
+                        Nature = x.AccountNature,
+                        Distribution = x.DistributionRank,
+                        Closing = x.ClosingDetail,
+                        Available = x.AvailableDetailAmount,
+                        Unavailable = x.UnavailableBalance
+                    })
+                    .ToList()
+            })
+            .ToList();
+
+        foreach (var unit in vm.Units)
+        {
+            unit.AccountCount = unit.Accounts.Count;
+            unit.Closing = unit.Accounts.Sum(x => x.Closing);
+            unit.Available = unit.Accounts.Sum(x => x.Available);
+            unit.Unavailable = unit.Accounts.Sum(x => x.Unavailable);
+        }
+        vm.Units = vm.Units
+            .Where(x => x.Closing != 0m || x.Accounts.Count > 0)
+            .OrderByDescending(x => x.Closing)
+            .ToList();
+
+        vm.TotalClosing = vm.Units.Sum(x => x.Closing);
+        vm.TotalAvailable = vm.Units.Sum(x => x.Available);
+        vm.TotalUnavailable = vm.Units.Sum(x => x.Unavailable);
+        vm.AccountCount = vm.Units.Sum(x => x.AccountCount);
+        vm.Distributions = vm.Units.SelectMany(x => x.Accounts)
+            .Select(x => x.Distribution).Where(x => !string.IsNullOrWhiteSpace(x))
+            .Select(x => x!).Distinct().OrderBy(x => x).ToList();
+        vm.Banks = vm.Units.SelectMany(x => x.Accounts)
+            .Select(x => x.Bank).Where(x => !string.IsNullOrWhiteSpace(x))
+            .Distinct().OrderBy(x => x).ToList();
+        return vm;
+    }
 
     private async Task<List<FundUnit>> LoadVisibleUnitsAsync()
     {

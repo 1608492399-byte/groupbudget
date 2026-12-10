@@ -32,6 +32,9 @@ public sealed class FundReportViewModel
     public List<FundUnitPoint> ByUnit { get; set; } = new();
     public List<FundCategoryPoint> ByCategory { get; set; } = new();
 
+    /// <summary>最新一期日报的余额快照（单位 → 账户）。</summary>
+    public FundBalanceViewModel Balance { get; set; } = new();
+
     public bool CanManage { get; set; }
     public string? Message { get; set; }
 }
@@ -144,4 +147,39 @@ public sealed class FundAccountViewModel
     public string UnitName { get; set; } = string.Empty;
     public string UnitLevel { get; set; } = string.Empty;
     public string UserId { get; set; } = string.Empty;
+}
+
+/// <summary>最新一期日报的余额快照：按单位分组、到账户行，支持资金分布/可用性/银行筛选。</summary>
+public sealed class FundBalanceViewModel
+{
+    public DateTime? AsOfDate { get; set; }
+    public List<FundBalanceUnitRow> Units { get; set; } = new();
+    public List<string> Distributions { get; set; } = new();
+    public List<string> Banks { get; set; } = new();
+    public decimal TotalClosing { get; set; }
+    public decimal TotalAvailable { get; set; }
+    public decimal TotalUnavailable { get; set; }
+    public int AccountCount { get; set; }
+}
+
+public sealed class FundBalanceUnitRow
+{
+    public int? UnitId { get; set; }
+    public string UnitName { get; set; } = string.Empty;
+    public string? Segment { get; set; }
+    public decimal Closing { get; set; }
+    public decimal Available { get; set; }
+    public decimal Unavailable { get; set; }
+    public int AccountCount { get; set; }
+    public List<FundBalanceAccountRow> Accounts { get; set; } = new();
+}
+
+public sealed class FundBalanceAccountRow
+{
+    public string Bank { get; set; } = string.Empty;
+    public string? Nature { get; set; }
+    public string? Distribution { get; set; }
+    public decimal Closing { get; set; }
+    public decimal Available { get; set; }
+    public decimal Unavailable { get; set; }
 }

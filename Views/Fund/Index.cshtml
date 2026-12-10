@@ -10,6 +10,7 @@
     var maxCategory = Math.Max(1m, Model.ByCategory.Select(x => x.Amount).DefaultIfEmpty(0m).Max());
 }
 <link rel="stylesheet" href="~/css/fund.css" asp-append-version="true" />
+<script src="~/js/fund-balance.js" asp-append-version="true" defer></script>
 
 <div class="fund-head">
     <div>
@@ -96,6 +97,120 @@
     <div class="fund-kpi"><span>净变动</span><strong class="@(Model.TotalNet >= 0 ? "fund-up" : "fund-down")">¥@Money(Model.TotalNet)</strong></div>
     <div class="fund-kpi fund-kpi-dark"><span>期末资金余额</span><strong data-yuan="@Model.ClosingBalance.ToString(inv)">¥@Money(Model.ClosingBalance)</strong></div>
 </div>
+
+<section class="fund-card fb-card" id="fundBalance">
+    <div class="fund-card-head">
+        <div>
+            <h2>最新余额</h2>
+            <p>
+                截至 @(Model.Balance.AsOfDate?.ToString("yyyy-MM-dd") ?? "—") ·
+                共 @Model.Balance.AccountCount 个账户 / @Model.Balance.Units.Count 个单位 · 点单位行展开账户明细
+            </p>
+        </div>
+        <div class="fb-toolbar">
+            <div class="fb-toggle" role="group" aria-label="金额单位">
+                <button type="button" class="fb-unit is-active" data-scale="1">元</button>
+                <button type="button" class="fb-unit" data-scale="10000">万元</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="fb-filters">
+        <label>资金分布
+            <select id="fbDist" class="form-select form-select-sm">
+                <option value="">全部</option>
+                @foreach (var dist in Model.Balance.Distributions)
+                {
+                    <option value="@dist">@dist</option>
+                }
+            </select>
+        </label>
+        <label>可用性
+            <select id="fbKind" class="form-select form-select-sm">
+                <option value="">全部</option>
+                <option value="usable">仅可用资金</option>
+                <option value="unusable">仅不可用（专户/监管）</option>
+            </select>
+        </label>
+        <label>银行
+            <select id="fbBank" class="form-select form-select-sm">
+                <option value="">全部</option>
+                @foreach (var bank in Model.Balance.Banks)
+                {
+                    <option value="@bank">@bank</option>
+                }
+            </select>
+        </label>
+        <span class="fb-hint" id="fbHint"></span>
+    </div>
+
+    <div class="table-responsive fb-scroll">
+        <table class="table table-sm fund-table fb-table align-middle mb-0">
+            <thead>
+                <tr>
+                    <th class="fb-col-name">单位 / 账户</th>
+                    <th class="fb-col-dist">资金分布</th>
+                    <th class="text-end">本期余额</th>
+                    <th class="text-end">可用</th>
+                    <th class="text-end">不可用</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var unit in Model.Balance.Units)
+                {
+                    <tr class="fb-unit-row" data-unit>
+                        <td class="fb-col-name">
+                            <button type="button" class="fb-toggle-row" aria-expanded="false" title="展开/收起账户">▸</button>
+                            <span class="fb-unit-name">@unit.UnitName</span>
+                            <span class="fb-unit-meta">@unit.AccountCount 个账户</span>
+                        </td>
+                        <td class="fb-col-dist">@unit.Segment</td>
+                        <td class="text-end fb-amt" data-role="closing" data-v="@unit.Closing">@Money(unit.Closing)</td>
+                        <td class="text-end fb-amt" data-role="available" data-v="@unit.Available">@Money(unit.Available)</td>
+                        <td class="text-end fb-amt" data-role="unavailable" data-v="@unit.Unavailable">@Money(unit.Unavailable)</td>
+                    </tr>
+                    foreach (var acct in unit.Accounts)
+                    {
+                        var kind = acct.Unavailable > 0m ? "unusable" : "usable";
+                        <tr class="fb-acc-row" hidden
+                            data-dist="@acct.Distribution"
+                            data-bank="@acct.Bank"
+                            data-kind="@kind"
+                            data-closing="@acct.Closing.ToString("0.00", CultureInfo.InvariantCulture)"
+                            data-available="@acct.Available.ToString("0.00", CultureInfo.InvariantCulture)"
+                            data-unavailable="@acct.Unavailable.ToString("0.00", CultureInfo.InvariantCulture)">
+                            <td class="fb-col-name fb-acc-name">
+                                <span class="fb-bank">@acct.Bank</span>
+                                @if (!string.IsNullOrWhiteSpace(acct.Nature))
+                                {
+                                    <span class="fb-nature">@acct.Nature</span>
+                                }
+                            </td>
+                            <td class="fb-col-dist">@acct.Distribution</td>
+                            <td class="text-end fb-amt" data-role="closing" data-v="@acct.Closing">@Money(acct.Closing)</td>
+                            <td class="text-end fb-amt" data-role="available" data-v="@acct.Available">@Money(acct.Available)</td>
+                            <td class="text-end fb-amt" data-role="unavailable" data-v="@acct.Unavailable">@Money(acct.Unavailable)</td>
+                        </tr>
+                    }
+                }
+                <tr class="fb-total-row">
+                    <td class="fb-col-name">合计（当前筛选）</td>
+                    <td class="fb-col-dist"></td>
+                    <td class="text-end fb-amt" data-role="closing" id="fbTotalClosing" data-v="@Model.Balance.TotalClosing">@Money(Model.Balance.TotalClosing)</td>
+                    <td class="text-end fb-amt" data-role="available" id="fbTotalAvailable" data-v="@Model.Balance.TotalAvailable">@Money(Model.Balance.TotalAvailable)</td>
+                    <td class="text-end fb-amt" data-role="unavailable" id="fbTotalUnavailable" data-v="@Model.Balance.TotalUnavailable">@Money(Model.Balance.TotalUnavailable)</td>
+                </tr>
+                @if (Model.Balance.Units.Count == 0)
+                {
+                    <tr><td colspan="5" class="text-center text-muted py-4">尚无日报数据，导入后这里会显示最新余额</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <div class="fund-table-foot">
+        银行口径为源表「银行简称」（含支行与卡号后四位）；「可用」取可用余额明细，「不可用」为专户/监管户等不可动用部分；两者之和等于本期余额。
+    </div>
+</section>
 
 <section class="fund-card">
     <div class="fund-card-head">

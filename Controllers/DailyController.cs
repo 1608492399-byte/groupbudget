@@ -95,6 +95,8 @@ public sealed class DailyController : AppControllerBase
             rowQuery = rowQuery.Where(x => x.FundUnitId == unitFilter.Value);
 
         var rows = await rowQuery.OrderBy(x => x.SourceRowNumber).ToListAsync();
+        // 源表末尾的「合计金额」行是人工汇总，混进来会被当成一家公司再累加一次（合计翻倍）
+        rows = rows.Where(x => !(x.Company ?? string.Empty).TrimStart().StartsWith("合计")).ToList();
         var unitIdsInRows = rows.Where(x => x.FundUnitId.HasValue).Select(x => x.FundUnitId.GetValueOrDefault()).Distinct().ToList();
         var units = await Db.FundUnits.AsNoTracking()
             .Where(x => unitIdsInRows.Contains(x.Id)).OrderBy(x => x.Name).ToListAsync();
