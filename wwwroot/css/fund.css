@@ -168,3 +168,18 @@
 .fb-total-row { position: sticky; bottom: 0; background: #11161b; color: #fff; }
 .fb-total-row td { font-weight: 700; border-top: 1px solid #11161b; }
 .fb-total-row .fb-col-name { color: #fff; }
+
+/* ---- 日报明细时间轴 ---- */
+.tl-col-date { min-width: 170px; white-space: nowrap; }
+.tl-date { margin-left: 2px; font-weight: 600; }
+.tl-day-row { cursor: pointer; background: #fbfcfd; }
+.tl-day-row:hover { background: #f4f6f8; }
+.tl-day-row td { border-top: 1px solid #e5e8ec; }
+.tl-day-row .fb-strong { font-weight: 700; color: #11161b; }
+.tl-detail > .tl-detail { }
+.tl-detail-row td { padding: 0; background: #fff; }
+.tl-detail { padding: 14px 16px 18px; border-bottom: 1px solid #e5e8ec; background: #fff; }
+.tl-detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+@media (max-width: 900px) { .tl-detail-grid { grid-template-columns: 1fr; } }
+.tl-detail-block h4 { font-size: 13px; margin: 0 0 8px; color: #11161b; font-weight: 600; }
+.tl-detail-block h4::before { content: "■"; color: #0a58ca; margin-right: 6px; }

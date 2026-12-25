@@ -1,0 +1,208 @@
+@model FundTimelineViewModel
+@using System.Globalization
+@{
+    ViewData["Title"] = "日报明细时间轴";
+    ViewData["BodyClass"] = "tool-body";
+    var inv = CultureInfo.GetCultureInfo("zh-CN");
+    string Money(decimal v) => v.ToString("N2", inv);
+}
+<link rel="stylesheet" href="~/css/fund.css" asp-append-version="true" />
+
+<div class="fund-head">
+    <div>
+        <h1 class="fund-title">日报明细时间轴</h1>
+        <p class="fund-sub">选一家公司，按日期看它每天的余额与收付款；点某天展开当天的账户余额明细和资金流水。金额单位：元</p>
+    </div>
+    <div class="fund-actions">
+        <a class="btn btn-outline-dark btn-sm" asp-action="Index">资金报表</a>
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Model.Message))
+{
+    <div class="alert alert-success">@Model.Message</div>
+}
+
+<form method="get" class="fund-filter" id="tlFilter">
+    <div class="fund-field">
+        <label for="companyId">公司</label>
+        <select id="companyId" name="companyId" class="form-select form-select-sm" onchange="this.form.submit()">
+            <option value="">— 请选择公司 —</option>
+            @foreach (var unit in Model.Companies)
+            {
+                <option value="@unit.Id" selected="@(Model.CompanyId == unit.Id)">@unit.Name</option>
+            }
+        </select>
+    </div>
+    <div class="fund-field">
+        <label for="year">年度</label>
+        <select id="year" name="year" class="form-select form-select-sm" onchange="this.form.submit()">
+            <option value="">全部年度</option>
+            @foreach (var y in Model.AvailableYears)
+            {
+                <option value="@y" selected="@(Model.Year == y)">@y</option>
+            }
+        </select>
+    </div>
+    <div class="fund-field">
+        <label for="month">月份</label>
+        <select id="month" name="month" class="form-select form-select-sm" onchange="this.form.submit()">
+            <option value="">全部月份</option>
+            @for (var m = 1; m <= 12; m++)
+            {
+                <option value="@m" selected="@(Model.Month == m)">@m 月</option>
+            }
+        </select>
+    </div>
+</form>
+
+@if (!Model.CompanyId.HasValue)
+{
+    <div class="fund-empty py-5 text-center text-muted">
+        请在上方选择一个公司，即可查看该公司每一天的余额与明细。
+    </div>
+}
+else if (Model.Days.Count == 0)
+{
+    <div class="fund-empty py-5 text-center text-muted">
+        「@Model.CompanyName」在当前条件下没有日报数据。
+    </div>
+}
+else
+{
+    <div class="fund-scope">当前公司：<strong>@Model.CompanyName</strong> · 共 @Model.Days.Count 个日报日</div>
+
+    <section class="fund-card fb-card">
+        <div class="fund-card-head">
+            <div>
+                <h2>@Model.CompanyName · 每日余额走势</h2>
+                <p>余额取「公司汇总」行，收付款取「资金流水」行；点日期行展开当天明细</p>
+            </div>
+            <div class="fb-toggle" role="group" aria-label="金额单位">
+                <button type="button" class="fb-unit is-active" data-scale="1">元</button>
+                <button type="button" class="fb-unit" data-scale="10000">万元</button>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-sm fund-table fb-table align-middle mb-0" id="tlTable">
+                <thead>
+                    <tr>
+                        <th class="tl-col-date">日期</th>
+                        <th class="text-end">上期余额</th>
+                        <th class="text-end">收款</th>
+                        <th class="text-end">付款</th>
+                        <th class="text-end">本期余额</th>
+                        <th class="text-end">可用</th>
+                        <th class="text-end">不可用</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var day in Model.Days)
+                    {
+                        <tr class="tl-day-row" data-date="@day.Date.ToString("yyyy-MM-dd")" style="cursor:pointer">
+                            <td class="tl-col-date">
+                                <button type="button" class="fb-toggle-row" aria-expanded="false" title="展开/收起">▸</button>
+                                <span class="tl-date">@day.Date.ToString("yyyy-MM-dd")</span>
+                            </td>
+                            <td class="text-end fb-amt" data-role="opening" data-v="@day.Opening.ToString("0.00", CultureInfo.InvariantCulture)">@Money(day.Opening)</td>
+                            <td class="text-end fb-amt" data-role="receipt" data-v="@day.Receipt.ToString("0.00", CultureInfo.InvariantCulture)">@Money(day.Receipt)</td>
+                            <td class="text-end fb-amt" data-role="payment" data-v="@day.Payment.ToString("0.00", CultureInfo.InvariantCulture)">@Money(day.Payment)</td>
+                            <td class="text-end fb-amt fb-strong" data-role="closing" data-v="@day.Closing.ToString("0.00", CultureInfo.InvariantCulture)">@Money(day.Closing)</td>
+                            <td class="text-end fb-amt" data-role="available" data-v="@day.Available.ToString("0.00", CultureInfo.InvariantCulture)">@Money(day.Available)</td>
+                            <td class="text-end fb-amt" data-role="unavailable" data-v="@day.Unavailable.ToString("0.00", CultureInfo.InvariantCulture)">@Money(day.Unavailable)</td>
+                        </tr>
+                        <tr class="tl-detail-row" hidden data-date="@day.Date.ToString("yyyy-MM-dd")">
+                            <td colspan="7" class="tl-detail">
+                                <div class="tl-detail-grid">
+                                    <div class="tl-detail-block">
+                                        <h4>账户余额明细（@day.Accounts.Count 个账户）</h4>
+                                        @if (day.Accounts.Count == 0)
+                                        {
+                                            <div class="text-muted">无账户明细</div>
+                                        }
+                                        else
+                                        {
+                                            <table class="table table-sm fund-table fb-table mb-0">
+                                                <thead><tr><th>银行简称</th><th>资金分布</th><th class="text-end">本期余额</th><th class="text-end">可用</th><th class="text-end">不可用</th></tr></thead>
+                                                <tbody>
+                                                    @foreach (var a in day.Accounts)
+                                                    {
+                                                        <tr>
+                                                            <td>@a.Bank</td>
+                                                            <td>@a.Distribution</td>
+                                                            <td class="text-end fb-amt" data-role="closing" data-v="@a.Closing.ToString("0.00", CultureInfo.InvariantCulture)">@Money(a.Closing)</td>
+                                                            <td class="text-end fb-amt" data-role="available" data-v="@a.Available.ToString("0.00", CultureInfo.InvariantCulture)">@Money(a.Available)</td>
+                                                            <td class="text-end fb-amt" data-role="unavailable" data-v="@a.Unavailable.ToString("0.00", CultureInfo.InvariantCulture)">@Money(a.Unavailable)</td>
+                                                        </tr>
+                                                    }
+                                                </tbody>
+                                            </table>
+                                        }
+                                    </div>
+                                    <div class="tl-detail-block">
+                                        <h4>当日资金流水（@day.Flows.Count 笔）</h4>
+                                        @if (day.Flows.Count == 0)
+                                        {
+                                            <div class="text-muted">无资金流水</div>
+                                        }
+                                        else
+                                        {
+                                            <table class="table table-sm fund-table fb-table mb-0">
+                                                <thead><tr><th>摘要</th><th class="text-end">收款</th><th class="text-end">付款</th></tr></thead>
+                                                <tbody>
+                                                    @foreach (var f in day.Flows)
+                                                    {
+                                                        <tr>
+                                                            <td class="fund-summary" title="@f.Summary">@f.Summary</td>
+                                                            <td class="text-end fb-amt" data-role="receipt" data-v="@f.Receipt.ToString("0.00", CultureInfo.InvariantCulture)">@(f.Receipt == 0 ? "—" : Money(f.Receipt))</td>
+                                                            <td class="text-end fb-amt" data-role="payment" data-v="@f.Payment.ToString("0.00", CultureInfo.InvariantCulture)">@(f.Payment == 0 ? "—" : Money(f.Payment))</td>
+                                                        </tr>
+                                                    }
+                                                </tbody>
+                                            </table>
+                                        }
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="fund-table-foot">
+            「本期余额」取自公司汇总行；「可用 / 不可用」为源表口径，两者之和等于本期余额。点日期行可在账户明细与资金流水之间切换查看。
+        </div>
+    </section>
+}
+
+<script>
+    (() => {
+        // 日期行点击展开/收起明细
+        document.querySelectorAll('.tl-day-row').forEach(row => {
+            row.addEventListener('click', () => {
+                const date = row.dataset.date;
+                const detail = document.querySelector('.tl-detail-row[data-date="' + date + '"]');
+                const arrow = row.querySelector('.fb-toggle-row');
+                if (!detail) return;
+                const willShow = detail.hidden;
+                detail.hidden = !willShow;
+                arrow.setAttribute('aria-expanded', willShow ? 'true' : 'false');
+                arrow.textContent = willShow ? '▾' : '▸';
+            });
+        });
+
+        // 元 / 万元切换：按 data-v 原始值缩放显示
+        const unitBtns = document.querySelectorAll('.fb-unit');
+        function applyScale(scale) {
+            document.querySelectorAll('.fb-amt[data-v]').forEach(el => {
+                const raw = parseFloat(el.dataset.v) || 0;
+                const shown = scale === 10000 ? (raw / 10000) : raw;
+                el.textContent = shown.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            });
+            // 更新开关状态
+            unitBtns.forEach(b => b.classList.toggle('is-active', parseInt(b.dataset.scale, 10) === scale));
+        }
+        unitBtns.forEach(btn => btn.addEventListener('click', () => applyScale(parseInt(btn.dataset.scale, 10))));
+    })();
+</script>

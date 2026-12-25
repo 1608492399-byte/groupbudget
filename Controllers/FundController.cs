@@ -233,6 +233,118 @@ public sealed class FundController : AppControllerBase
         return View(model);
     }
 
+    /// <summary>
+    /// 资金日报明细时间轴：选一家公司，按日期看它每天的余额与收付款走势，
+    /// 点某天展开该公司的账户余额明细与当日资金流水。
+    /// 口径与 Daily.Fill 一致：余额取「公司汇总」行、收付取「资金流水」行。
+    /// </summary>
+    public async Task<IActionResult> Timeline(int? companyId, int? year, int? month)
+    {
+        var units = await LoadVisibleUnitsAsync();
+        var visibleIds = units.Select(x => x.Id).ToHashSet();
+        var companies = units.Where(x => x.Level == FundUnitLevels.Company)
+            .OrderBy(x => x.SortOrder).ThenBy(x => x.Name).ToList();
+
+        var model = new FundTimelineViewModel
+        {
+            Companies = companies,
+            CompanyId = companyId,
+            Year = year,
+            Month = month,
+            AvailableYears = await Db.DailyReports.AsNoTracking()
+                .Select(x => x.ReportDate.Year).Distinct().OrderByDescending(x => x).ToListAsync(),
+            CanManage = User.IsInRole(AppRoles.Admin),
+            Message = TempData["Message"] as string
+        };
+
+        if (companyId.HasValue && visibleIds.Contains(companyId.Value))
+        {
+            var company = units.First(x => x.Id == companyId.Value);
+            model.CompanyName = company.Name;
+            model.ScopeName = company.Name;
+
+            // 该公司全部日报行（含公司汇总 / 账户明细 / 资金流水）
+            var rowQuery = Db.DailyReportRows.AsNoTracking()
+                .Where(x => x.FundUnitId == companyId.Value);
+            if (year.HasValue) rowQuery = rowQuery.Where(x => x.Report.ReportDate.Year == year.Value);
+            if (month.HasValue) rowQuery = rowQuery.Where(x => x.Report.ReportDate.Month == month.Value);
+
+            var rows = await rowQuery
+                .OrderBy(x => x.Report.ReportDate).ThenBy(x => x.SourceRowNumber)
+                .Select(x => new
+                {
+                    x.Report.ReportDate,
+                    x.Report.Id,
+                    x.RowKind,
+                    x.Company,
+                    x.BankBrief,
+                    x.AccountNature,
+                    x.DistributionRank,
+                    x.OpeningBalance,
+                    x.ClosingBalance,
+                    x.AvailableBalance,
+                    x.UnavailableBalance,
+                    x.ClosingDetail,
+                    x.AvailableDetailAmount,
+                    x.Receipt,
+                    x.Payment,
+                    x.Summary,
+                    x.SourceRowNumber
+                })
+                .ToListAsync();
+
+            var days = new List<FundTimelineDay>();
+            foreach (var g in rows.GroupBy(x => x.ReportDate).OrderBy(x => x.Key))
+            {
+                var items = g.ToList();
+                var summary = items.Where(x => x.RowKind == "公司汇总").ToList();
+                var flows = items.Where(x => x.RowKind == "资金流水").ToList();
+                // 账户级明细：带「银行简称」的账户行，取本期余额明细/可用余额明细
+                var accounts = items
+                    .Where(x => x.RowKind == "账户明细" && !string.IsNullOrWhiteSpace(x.BankBrief))
+                    .Select(x => new FundTimelineAccountRow
+                    {
+                        Bank = x.BankBrief!,
+                        Nature = x.AccountNature,
+                        Distribution = x.DistributionRank,
+                        Closing = x.ClosingDetail,
+                        Available = x.AvailableDetailAmount,
+                        Unavailable = x.UnavailableBalance
+                    })
+                    .Where(x => x.Closing != 0m || x.Available != 0m || x.Unavailable != 0m)
+                    .OrderByDescending(x => x.Closing)
+                    .ToList();
+
+                days.Add(new FundTimelineDay
+                {
+                    Date = g.Key,
+                    ReportId = g.First().Id,
+                    Opening = summary.Sum(x => x.OpeningBalance),
+                    Closing = summary.Sum(x => x.ClosingBalance),
+                    Available = summary.Sum(x => x.AvailableBalance),
+                    Unavailable = summary.Sum(x => x.UnavailableBalance),
+                    Receipt = flows.Sum(x => x.Receipt),
+                    Payment = flows.Sum(x => x.Payment),
+                    Accounts = accounts,
+                    Flows = flows
+                        .Where(x => x.Receipt != 0m || x.Payment != 0m)
+                        .OrderBy(x => x.SourceRowNumber)
+                        .Select(x => new FundTimelineFlowRow
+                        {
+                            Summary = x.Summary ?? string.Empty,
+                            Receipt = x.Receipt,
+                            Payment = x.Payment
+                        })
+                        .ToList()
+                });
+            }
+
+            model.Days = days;
+        }
+
+        return View(model);
+    }
+
     // ---------------------------------------------------------------- 导入
 
     [Authorize(Roles = AppRoles.Admin)]

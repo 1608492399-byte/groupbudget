@@ -183,3 +183,61 @@ public sealed class FundBalanceAccountRow
     public decimal Available { get; set; }
     public decimal Unavailable { get; set; }
 }
+
+/// <summary>资金日报明细时间轴：选一家公司，看它每一天的余额与收付款，点某天展开当天明细。</summary>
+public sealed class FundTimelineViewModel
+{
+    public List<FundUnit> Companies { get; set; } = new();
+    public int? CompanyId { get; set; }
+    public string ScopeName { get; set; } = "集团全部";
+    public string? CompanyName { get; set; }
+    public int? Year { get; set; }
+    public int? Month { get; set; }
+    public List<int> AvailableYears { get; set; } = new();
+
+    /// <summary>该公司按日期升序的每日汇总。</summary>
+    public List<FundTimelineDay> Days { get; set; } = new();
+
+    public bool CanManage { get; set; }
+    public string? Message { get; set; }
+}
+
+/// <summary>某公司某一日报日的汇总与明细。</summary>
+public sealed class FundTimelineDay
+{
+    public DateTime Date { get; set; }
+    public int ReportId { get; set; }
+    public string DateLabel => Date.ToString("MM-dd");
+
+    public decimal Opening { get; set; }
+    public decimal Closing { get; set; }
+    public decimal Available { get; set; }
+    public decimal Unavailable { get; set; }
+    public decimal Receipt { get; set; }
+    public decimal Payment { get; set; }
+    public decimal Net => Receipt - Payment;
+
+    /// <summary>账户级明细（本期余额明细 / 可用余额明细）。</summary>
+    public List<FundTimelineAccountRow> Accounts { get; set; } = new();
+
+    /// <summary>当日资金流水（摘要 + 收/付）。</summary>
+    public List<FundTimelineFlowRow> Flows { get; set; } = new();
+}
+
+public sealed class FundTimelineAccountRow
+{
+    public string Bank { get; set; } = string.Empty;
+    public string? Nature { get; set; }
+    public string? Distribution { get; set; }
+    public decimal Closing { get; set; }
+    public decimal Available { get; set; }
+    public decimal Unavailable { get; set; }
+}
+
+public sealed class FundTimelineFlowRow
+{
+    public string Summary { get; set; } = string.Empty;
+    public decimal Receipt { get; set; }
+    public decimal Payment { get; set; }
+    public string? BusinessType { get; set; }
+}
