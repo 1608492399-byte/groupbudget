@@ -17,6 +17,10 @@ public sealed class FundReportViewModel
     public int? MonthFrom { get; set; }
     public int? MonthTo { get; set; }
 
+    /// <summary>现金流汇总（业务类别）筛选：收费 / 预收 / 其他收入 / 付款 / 其他。</summary>
+    public string? BusinessType { get; set; }
+    public List<string> BusinessTypes { get; set; } = new();
+
     public string ScopeName { get; set; } = "集团全部";
     public List<int> AvailableYears { get; set; } = new();
 

@@ -84,6 +84,16 @@
                    value="@Model.MonthTo" placeholder="12" />
         </div>
     </div>
+    <div class="fund-field">
+        <label for="businessType">现金流汇总</label>
+        <select id="businessType" name="businessType" class="form-select form-select-sm">
+            <option value="">全部类别</option>
+            @foreach (var bt in Model.BusinessTypes)
+            {
+                <option value="@bt" selected="@(Model.BusinessType == bt)">@bt</option>
+            }
+        </select>
+    </div>
     <div class="fund-field fund-filter-actions">
         <button type="submit" class="btn btn-dark btn-sm">查询</button>
         <a class="btn btn-link btn-sm" asp-action="Index">重置</a>
