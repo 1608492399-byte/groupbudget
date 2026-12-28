@@ -109,6 +109,10 @@ public class FundFlow
     [MaxLength(50)]
     public string? BusinessType { get; set; }
 
+    /// <summary>现金流汇总（源表「现金流汇总」列，如学校付现成本/物业收入资金/银行手续费支出等）。</summary>
+    [MaxLength(100)]
+    public string? CashFlowSummary { get; set; }
+
     /// <summary>收款金额（收费、预收填写此列）。</summary>
     [Precision(18, 2)]
     public decimal IncomeAmount { get; set; }

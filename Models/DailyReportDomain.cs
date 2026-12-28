@@ -109,6 +109,10 @@ public class DailyReportRow
     [Precision(18, 2)]
     public decimal CashFlow { get; set; }
 
+    /// <summary>现金流汇总（源表「现金流汇总」列文本，如学校付现成本/物业收入资金等）。</summary>
+    [MaxLength(100)]
+    public string? CashFlowSummary { get; set; }
+
     [Precision(18, 2)]
     public decimal ClosingBalance { get; set; }
 

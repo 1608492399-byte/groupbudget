@@ -85,12 +85,12 @@
         </div>
     </div>
     <div class="fund-field">
-        <label for="businessType">现金流汇总</label>
-        <select id="businessType" name="businessType" class="form-select form-select-sm">
-            <option value="">全部类别</option>
-            @foreach (var bt in Model.BusinessTypes)
+        <label for="cashFlowSummary">现金流汇总</label>
+        <select id="cashFlowSummary" name="cashFlowSummary" class="form-select form-select-sm">
+            <option value="">全部</option>
+            @foreach (var cfs in Model.CashFlowSummaries)
             {
-                <option value="@bt" selected="@(Model.BusinessType == bt)">@bt</option>
+                <option value="@cfs" selected="@(Model.CashFlowSummary == cfs)">@cfs</option>
             }
         </select>
     </div>
@@ -326,7 +326,7 @@
         <table class="table table-sm fund-table align-middle mb-0">
             <thead>
                 <tr>
-                    <th>日期</th><th>单位</th><th>摘要</th><th>业务类别</th>
+                    <th>日期</th><th>单位</th><th>摘要</th><th>现金流汇总</th><th>业务类别</th>
                     <th class="text-end">收款金额</th><th class="text-end">付款金额</th><th class="text-end">余额</th>
                     <th>凭证号</th><th>对方单位</th>
                 </tr>
@@ -338,6 +338,7 @@
                         <td class="fund-nowrap">@row.OccurredAt.ToString("yyyy-MM-dd")</td>
                         <td>@row.UnitName</td>
                         <td class="fund-summary" title="@row.Summary">@row.Summary</td>
+                        <td>@row.CashFlowSummary</td>
                         <td>@row.BusinessType</td>
                         <td class="text-end fund-money fund-up">@(row.Income == 0 ? "—" : Money(row.Income))</td>
                         <td class="text-end fund-money fund-down">@(row.Expense == 0 ? "—" : Money(row.Expense))</td>
@@ -348,7 +349,7 @@
                 }
                 @if (Model.Rows.Count == 0)
                 {
-                    <tr><td colspan="9" class="text-center text-muted py-4">当前筛选条件下没有资金流水</td></tr>
+                    <tr><td colspan="10" class="text-center text-muted py-4">当前筛选条件下没有资金流水</td></tr>
                 }
             </tbody>
         </table>

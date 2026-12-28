@@ -35,7 +35,7 @@ public sealed class FundController : AppControllerBase
     }
 
     public async Task<IActionResult> Index(int? boardId, int? companyId, int? campusId,
-        int? year, int? monthFrom, int? monthTo, string? businessType)
+        int? year, int? monthFrom, int? monthTo, string? cashFlowSummary)
     {
         var units = await LoadVisibleUnitsAsync();
         var visibleIds = units.Select(x => x.Id).ToHashSet();
@@ -69,8 +69,8 @@ public sealed class FundController : AppControllerBase
         if (year.HasValue) query = query.Where(x => x.FiscalYear == year.Value);
         if (monthFrom.HasValue) query = query.Where(x => x.FiscalMonth >= monthFrom.Value);
         if (monthTo.HasValue) query = query.Where(x => x.FiscalMonth <= monthTo.Value);
-        if (!string.IsNullOrWhiteSpace(businessType))
-            query = query.Where(x => x.BusinessType == businessType);
+        if (!string.IsNullOrWhiteSpace(cashFlowSummary))
+            query = query.Where(x => x.CashFlowSummary == cashFlowSummary);
 
         var flows = await query.OrderBy(x => x.OccurredAt).ThenBy(x => x.Id).ToListAsync();
         var unitNames = units.ToDictionary(x => x.Id, x => x.Name);
@@ -87,6 +87,7 @@ public sealed class FundController : AppControllerBase
                 UnitName = flow.FundUnit.Name,
                 Summary = flow.Summary,
                 BusinessType = flow.BusinessType,
+                CashFlowSummary = flow.CashFlowSummary,
                 Income = flow.IncomeAmount,
                 Expense = flow.ExpenseAmount,
                 Balance = running,
@@ -140,8 +141,10 @@ public sealed class FundController : AppControllerBase
             Year = year,
             MonthFrom = monthFrom,
             MonthTo = monthTo,
-            BusinessType = businessType,
-            BusinessTypes = FundBusinessTypes.All.ToList(),
+            CashFlowSummary = cashFlowSummary,
+            CashFlowSummaries = await Db.FundFlows.AsNoTracking()
+                .Where(x => x.CashFlowSummary != null && x.CashFlowSummary != "")
+                .Select(x => x.CashFlowSummary!).Distinct().OrderBy(x => x).ToListAsync(),
             ScopeName = scopeName,
             AvailableYears = await Db.FundFlows.AsNoTracking()
                 .Select(x => x.FiscalYear).Distinct().OrderByDescending(x => x).ToListAsync(),
@@ -195,6 +198,7 @@ public sealed class FundController : AppControllerBase
                 UnitName = flow.FundUnit.Name,
                 Summary = flow.Summary,
                 BusinessType = flow.BusinessType,
+                CashFlowSummary = flow.CashFlowSummary,
                 Income = flow.IncomeAmount,
                 Expense = flow.ExpenseAmount,
                 Balance = running,

@@ -17,9 +17,9 @@ public sealed class FundReportViewModel
     public int? MonthFrom { get; set; }
     public int? MonthTo { get; set; }
 
-    /// <summary>现金流汇总（业务类别）筛选：收费 / 预收 / 其他收入 / 付款 / 其他。</summary>
-    public string? BusinessType { get; set; }
-    public List<string> BusinessTypes { get; set; } = new();
+    /// <summary>现金流汇总筛选（源表「现金流汇总」列，如学校付现成本 / 学杂费资金流入等）。</summary>
+    public string? CashFlowSummary { get; set; }
+    public List<string> CashFlowSummaries { get; set; } = new();
 
     public string ScopeName { get; set; } = "集团全部";
     public List<int> AvailableYears { get; set; } = new();
@@ -50,6 +50,7 @@ public sealed class FundFlowRowViewModel
     public string UnitName { get; set; } = string.Empty;
     public string Summary { get; set; } = string.Empty;
     public string? BusinessType { get; set; }
+    public string? CashFlowSummary { get; set; }
     public decimal Income { get; set; }
     public decimal Expense { get; set; }
     public decimal Balance { get; set; }
